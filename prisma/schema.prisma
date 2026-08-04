@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SessionStatus {
+  draft
+  pending_approval
+  scheduled
+  waiting
+  live
+  completed
+  failed
+}
+
+enum InviteStatus {
+  invited
+  reminded
+  joined
+  no_show
+}
+
+enum RatingLevel {
+  strong
+  adequate
+  weak
+}
+
+enum EngagementLevel {
+  high
+  moderate
+  low
+}
+
+model Tenant {
+  id        String   @id @default(uuid())
+  name      String
+  region    String   @default("India (Mumbai)")
+  planTier  String   @default("enterprise")
+  createdAt DateTime @default(now())
+
+  users               User[]
+  students            Student[]
+  sessions            Session[]
+  assignmentTemplates AssignmentTemplate[]
+  settings            TenantSettings?
+}
+
+model TenantSettings {
+  id       String @id @default(uuid())
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  tenantId String @unique
+
+  reminder24h       Boolean @default(true)
+  reminder1h        Boolean @default(true)
+  reminder5min      Boolean @default(true)
+  escalationNotify  Boolean @default(true)
+
+  recordingConsentMode   String @default("required_every_session") // required_every_session | blanket_consent
+  dataRegion             String @default("India (Mumbai)")
+  recordingRetentionDays Int    @default(180)
+
+  waitingRoomBaseMinutes      Int @default(5)
+  waitingRoomExtensionMinutes Int @default(2)
+  lowTurnoutThresholdPct      Int @default(10)
+
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id           String   @id @default(uuid())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId     String
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("mentor") // mentor | institution_admin | platform_admin
+  track        String?
+  createdAt    DateTime @default(now())
+
+  sessions Session[]
+
+  @@index([tenantId])
+}
+
+model Student {
+  id        String   @id @default(uuid())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId  String
+  name      String
+  email     String
+  phone     String?
+  createdAt DateTime @default(now())
+
+  sessionLinks     SessionStudent[]
+  notificationLogs NotificationLog[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+model AssignmentTemplate {
+  id              String   @id @default(uuid())
+  tenant          Tenant   @relation(fields: [tenantId], references: [id])
+  tenantId        String
+  title           String
+  description     String
+  jobDescription  String
+  createdAt       DateTime @default(now())
+
+  sessions Session[]
+
+  @@index([tenantId])
+}
+
+model Session {
+  id                String        @id @default(uuid())
+  tenant            Tenant        @relation(fields: [tenantId], references: [id])
+  tenantId          String
+  createdBy         User          @relation(fields: [createdById], references: [id])
+  createdById       String
+  template          AssignmentTemplate? @relation(fields: [templateId], references: [id])
+  templateId        String?
+
+  title             String
+  description       String
+  jobDescription    String
+  jobDescriptionTitle String   @default("")
+  status            SessionStatus @default(draft)
+
+  scheduledStart    DateTime
+  durationMinutes   Int           @default(60)
+  actualStart       DateTime?
+  actualEnd         DateTime?
+
+  meetingRoomId     String        @unique @default(uuid())
+  toneApproved      Boolean       @default(false)
+
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deletedAt         DateTime?
+
+  students          SessionStudent[]
+  escalations       Escalation[]
+  report            SessionReport?
+  notificationLogs  NotificationLog[]
+
+  @@index([tenantId, scheduledStart])
+}
+
+model SessionStudent {
+  id                String    @id @default(uuid())
+  session           Session   @relation(fields: [sessionId], references: [id])
+  sessionId         String
+  student           Student   @relation(fields: [studentId], references: [id])
+  studentId         String
+
+  inviteStatus      InviteStatus @default(invited)
+  joinTime          DateTime?
+  leaveTime         DateTime?
+  speakingSeconds   Int          @default(0)
+  questionsAsked    Int          @default(0)
+  participationScore Int?
+
+  communication     RatingLevel?
+  engagement        EngagementLevel?
+  aiRemarks         String?
+
+  createdAt         DateTime  @default(now())
+
+  @@unique([sessionId, studentId])
+  @@index([sessionId, inviteStatus])
+}
+
+model Escalation {
+  id           String   @id @default(uuid())
+  session      Session  @relation(fields: [sessionId], references: [id])
+  sessionId    String
+  studentName  String
+  question     String
+  reason       String
+  status       String   @default("open") // open | resolved
+  reply        String?
+  createdAt    DateTime @default(now())
+
+  @@index([sessionId, status])
+}
+
+model SessionReport {
+  id             String   @id @default(uuid())
+  session        Session  @relation(fields: [sessionId], references: [id])
+  sessionId      String   @unique
+
+  invitedCount   Int
+  joinedCount    Int
+  attendancePct  Int
+  questionsAsked Int
+  keyTopics      String[]
+  generatedAt    DateTime @default(now())
+}
+
+enum NotificationType {
+  invite
+  reminder_24h
+  reminder_1h
+  reminder_5min
+}
+
+enum NotificationChannel {
+  email
+  sms
+  whatsapp
+}
+
+enum NotificationStatus {
+  sent
+  simulated
+  failed
+}
+
+model NotificationLog {
+  id        String              @id @default(uuid())
+  session   Session             @relation(fields: [sessionId], references: [id])
+  sessionId String
+  student   Student             @relation(fields: [studentId], references: [id])
+  studentId String
+  type      NotificationType
+  channel   NotificationChannel
+  status    NotificationStatus
+  error     String?
+  sentAt    DateTime            @default(now())
+
+  // One send per (session, student, type, channel) — the reminder scheduler
+  // uses this to avoid double-sending the same 24h/1h/5min reminder.
+  @@unique([sessionId, studentId, type, channel])
+  @@index([sessionId, type])
+}

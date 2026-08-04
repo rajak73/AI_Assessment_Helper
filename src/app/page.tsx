@@ -1,69 +1,69 @@
-import Image from "next/image";
+import Link from "next/link";
+
+const SCREENS = [
+  {
+    group: "Mentor",
+    items: [
+      { href: "/dashboard", title: "Mentor Dashboard", desc: "Sessions overview, live status, quick-create" },
+      { href: "/sessions/new", title: "Session Creation Wizard", desc: "Assignment/JD, roster upload, AI preview & approval" },
+      { href: "/sessions/live", title: "Live Session Monitor", desc: "Escalation queue, participants, live transcript" },
+      { href: "/sessions/report", title: "Session Report", desc: "Session summary + per-student reports" },
+    ],
+  },
+  {
+    group: "Student",
+    items: [
+      { href: "/join", title: "Lobby & In-Session", desc: "Waiting room countdown → live AI Mentor session" },
+      { href: "/students/report", title: "Personal Report", desc: "Scores, AI remarks, skill-gap vs JD" },
+    ],
+  },
+  {
+    group: "Institution",
+    items: [
+      { href: "/admin", title: "Admin Console", desc: "Mentors, usage, compliance" },
+      { href: "/settings", title: "Settings", desc: "Notifications, recording & waiting-room defaults" },
+    ],
+  },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="min-h-screen bg-paper px-6 py-14">
+      <div className="mx-auto max-w-[820px]">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
+          Guidance OS — working prototype
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <h1 className="mt-2 font-display text-[28px] text-balance">
+          AI-Powered Assignment Guidance Meeting Platform
+        </h1>
+        <p className="mt-2 max-w-[540px] text-[13.5px] leading-relaxed text-ink-soft">
+          Every screen below is real, running Next.js — not a static mockup.
+          Data is seeded from mock fixtures; wiring to a backend is the next
+          step.
+        </p>
+
+        {SCREENS.map((g) => (
+          <div key={g.group} className="mt-9">
+            <div className="mb-3 text-[12px] font-bold uppercase tracking-wide text-accent-ink">
+              {g.group}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {g.items.map((s) => (
+                <Link
+                  key={s.href}
+                  href={s.href}
+                  className="rounded-xl border border-border bg-paper-raised p-4 transition-colors hover:border-accent"
+                >
+                  <div className="font-display text-[15.5px]">{s.title}</div>
+                  <div className="mt-1 text-[12.5px] text-ink-faint">
+                    {s.desc}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
