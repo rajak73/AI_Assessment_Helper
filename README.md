@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Guidance OS
 
-## Getting Started
+**AI-Powered Assignment Guidance Meeting Platform** — mentors describe an
+assignment and a job description once; the platform schedules the session,
+invites students, and an AI Mentor runs the live guidance session, answers
+questions grounded in the assignment material, evaluates participation, and
+generates reports — without a human running the room.
 
-First, run the development server:
+A real, working multi-tenant SaaS implementation, not a prototype: real
+PostgreSQL database, real authentication and tenant isolation, real AI
+integration with a documented simulated fallback for every optional
+third-party service, and every feature verified end-to-end against the
+running app before being called done.
+
+See **`PROJECT_STATUS.md`** for what's real vs. simulated right now,
+**`TASKS.md`** for what's left, **`DECISIONS.md`** for why the architecture
+looks the way it does, and **`CHANGELOG.md`** for the build history.
+
+## Quick start
 
 ```bash
+npm install
+cp .env.example .env      # then fill in DATABASE_URL and AUTH_SECRET at minimum
+npx prisma migrate dev
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). Sign up a new
+organization at `/signup`, or seed demo data:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npx tsx prisma/seed.ts
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Demo logins after seeding (password `demo1234`):
+- `priya@novabootcamp.dev` — mentor, tenant "Nova Bootcamp"
+- `fatima@brightminds.dev` — institution admin, tenant "Bright Minds Academy"
 
-## Learn More
+Every optional integration (Claude for the AI Mentor, LiveKit for real-time
+rooms, Deepgram/ElevenLabs for voice, Resend/Twilio for notifications) runs
+in a deterministic simulated mode with zero keys, so the app is fully
+exercisable out of the box — see `.env.example` for what each one unlocks.
 
-To learn more about Next.js, take a look at the following resources:
+## Tech stack
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Next.js 16 (App Router, TypeScript) · PostgreSQL + Prisma 7 · NextAuth v5
+· Tailwind CSS v4 · Anthropic Claude · LiveKit · Deepgram + ElevenLabs ·
+Resend + Twilio
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Project structure
 
-## Deploy on Vercel
+```
+src/
+  app/              routes — (mentor)/ group for the mentor/admin shell,
+                    join/ + students/ for public/student-facing pages,
+                    api/ for route handlers
+  lib/              domain logic — ai-mentor.ts, voice.ts, notifications.ts,
+                    reminders.ts, session-lifecycle.ts, data.ts, livekit.ts,
+                    placement-readiness.ts
+  components/       shared UI + per-area components
+  auth.ts / auth.config.ts / proxy.ts   authentication (split for Edge
+                    runtime compatibility — see DECISIONS.md)
+prisma/             schema, migrations, seed script
+scripts/            reminder-worker.ts — local stand-in for a deployed cron
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Deploying
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See `DEPLOYMENT.md`.
+
+## Documentation index
+
+| File | What it's for |
+|---|---|
+| `PROJECT_STATUS.md` | Current state — what's real, what's simulated, how to run it |
+| `TASKS.md` | Live punch list |
+| `CHANGELOG.md` | What shipped, in order, with what was verified |
+| `DECISIONS.md` | Architecture decisions and why |
+| `ROADMAP.md` | Phased plan from here |
+| `DEPLOYMENT.md` | How to actually ship this |
