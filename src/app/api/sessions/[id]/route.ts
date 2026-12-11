@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
+import { canReschedule, parseSchedule } from "@/lib/session-rules";
 
 // Every non-terminal status counts toward the overlap check — a session is
 // still a real commitment on the mentor's calendar while in "draft" (the
@@ -24,20 +25,25 @@ export async function PATCH(
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
 
-  const body = await req.json();
-  const { scheduledStart, durationMinutes } = body as {
-    scheduledStart?: string;
-    durationMinutes?: number;
-  };
-
-  if (!scheduledStart || !durationMinutes) {
+  if (!canReschedule(target.status)) {
     return NextResponse.json(
-      { error: "scheduledStart and durationMinutes are required" },
-      { status: 400 }
+      { error: `A session that is ${target.status} can't be rescheduled.` },
+      { status: 409 }
     );
   }
 
-  const newStart = new Date(scheduledStart);
+  const body = await req.json().catch(() => null);
+  const { scheduledStart, durationMinutes: rawDuration } = (body ?? {}) as {
+    scheduledStart?: unknown;
+    durationMinutes?: unknown;
+  };
+
+  const parsed = parseSchedule(scheduledStart, rawDuration);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+  const newStart = parsed.start;
+  const durationMinutes = parsed.durationMinutes;
   const newEnd = new Date(newStart.getTime() + durationMinutes * 60_000);
 
   // A mentor can't run two guidance sessions at once — check every other

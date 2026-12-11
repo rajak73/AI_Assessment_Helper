@@ -73,7 +73,7 @@ function JoinPageContent() {
     try {
       const res = await fetch("/api/voice/speak", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-room-id": room ?? "" },
         body: JSON.stringify({ text }),
       });
       if (!res.ok) return;
@@ -102,7 +102,7 @@ function JoinPageContent() {
         try {
           const res = await fetch("/api/voice/transcribe", {
             method: "POST",
-            headers: { "Content-Type": "audio/webm" },
+            headers: { "Content-Type": "audio/webm", "x-room-id": room ?? "" },
             body: blob,
           });
           if (res.ok) {
@@ -148,10 +148,21 @@ function JoinPageContent() {
     try {
       const res = await fetch(`/api/sessions/${sessionId}/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-room-id": room ?? "" },
         body: JSON.stringify({ question, studentName: "You" }),
       });
       const data = await res.json();
+      if (!res.ok || typeof data.answer !== "string") {
+        setMessages((m) => [
+          ...m,
+          {
+            who: "AI Mentor",
+            mentor: true,
+            text: data.error || "Sorry, I couldn't process that — try again in a moment.",
+          },
+        ]);
+        return;
+      }
       setMessages((m) => [
         ...m,
         { who: "AI Mentor", mentor: true, text: data.answer, escalated: data.escalated },
