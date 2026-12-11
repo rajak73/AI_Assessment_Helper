@@ -71,8 +71,9 @@ scheduled → live → completed. Options:
 - **Any external cron** (cron-job.org, etc.) pointed at your deployed URL.
 
 Set `CRON_SECRET` in production and configure whichever scheduler you use
-to send `Authorization: Bearer <CRON_SECRET>` — otherwise the endpoint is
-open to anyone who finds the URL.
+to send `Authorization: Bearer <CRON_SECRET>`. In production the endpoint
+answers `503` to every call while `CRON_SECRET` is unset (it fails closed),
+so reminders and the session lifecycle won't run until you set it.
 
 ## 6. Post-deploy checklist
 
@@ -89,7 +90,8 @@ open to anyone who finds the URL.
 
 See `TASKS.md` for the live list. The most relevant for deployment
 specifically:
-- No automated test suite yet — verification has been manual
-  (see `DECISIONS.md`).
+- The automated tests cover pure business rules only (`npm test`);
+  API-route integration tests against a real database are still to do
+  (see `TASKS.md`).
 - No real-time meeting infrastructure connected by default (LiveKit keys
   required) — attendance/recording/transcripts depend on this.
