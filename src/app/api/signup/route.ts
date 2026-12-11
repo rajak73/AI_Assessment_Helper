@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
+import { normalizeEmail } from "@/lib/email";
+import { Prisma } from "@/generated/prisma/client";
+
+const DUPLICATE_EMAIL = { error: "An account with this email already exists." };
 
 /**
  * Self-serve tenant onboarding. Anyone can register a brand-new
@@ -10,16 +14,21 @@ import { db } from "@/lib/db";
  * mentors from the Admin Console afterward.
  */
 export async function POST(req: Request) {
-  const body = await req.json();
-  const { orgName, region, name, email, password } = body as {
-    orgName?: string;
-    region?: string;
-    name?: string;
-    email?: string;
-    password?: string;
+  const body = await req.json().catch(() => null);
+  const { orgName, region, name, email, password } = (body ?? {}) as {
+    orgName?: unknown;
+    region?: unknown;
+    name?: unknown;
+    email?: unknown;
+    password?: unknown;
   };
 
-  if (!orgName?.trim() || !name?.trim() || !email?.trim() || !password) {
+  if (
+    typeof orgName !== "string" || !orgName.trim() ||
+    typeof name !== "string" || !name.trim() ||
+    typeof email !== "string" || !email.trim() ||
+    typeof password !== "string" || !password
+  ) {
     return NextResponse.json(
       { error: "Organization name, your name, email, and password are all required." },
       { status: 400 }
@@ -32,35 +41,47 @@ export async function POST(req: Request) {
     );
   }
 
-  const existing = await db.user.findUnique({ where: { email } });
+  // Stored lower-cased, so the duplicate check must use the same form —
+  // otherwise "Ana@X.com" passes the check and then hits the unique index.
+  const normalizedEmail = normalizeEmail(email);
+
+  const existing = await db.user.findUnique({ where: { email: normalizedEmail } });
   if (existing) {
-    return NextResponse.json(
-      { error: "An account with this email already exists." },
-      { status: 409 }
-    );
+    return NextResponse.json(DUPLICATE_EMAIL, { status: 409 });
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
 
-  const tenant = await db.tenant.create({
-    data: {
-      name: orgName.trim(),
-      region: region || "India (Mumbai)",
-      planTier: "growth",
-    },
-  });
+  try {
+    // One transaction: a failure creating the user (e.g. a concurrent
+    // signup with the same email) must not leave an orphan tenant behind.
+    await db.$transaction(async (tx) => {
+      const tenant = await tx.tenant.create({
+        data: {
+          name: orgName.trim(),
+          region: typeof region === "string" && region.trim() ? region.trim() : "India (Mumbai)",
+          planTier: "growth",
+        },
+      });
 
-  await db.tenantSettings.create({ data: { tenantId: tenant.id } });
+      await tx.tenantSettings.create({ data: { tenantId: tenant.id } });
 
-  await db.user.create({
-    data: {
-      tenantId: tenant.id,
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      passwordHash,
-      role: "institution_admin",
-    },
-  });
+      await tx.user.create({
+        data: {
+          tenantId: tenant.id,
+          name: name.trim(),
+          email: normalizedEmail,
+          passwordHash,
+          role: "institution_admin",
+        },
+      });
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return NextResponse.json(DUPLICATE_EMAIL, { status: 409 });
+    }
+    throw err;
+  }
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }
