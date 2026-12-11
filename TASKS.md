@@ -21,11 +21,11 @@ app, not just written.
 - [ ] Deployment documentation (original spec Deliverable #10) — write up
       how to actually ship this: env vars, migration flow, cron setup,
       recommended host.
-- [ ] Test suite — there is currently no automated test suite (see
-      `DECISIONS.md` "No test suite yet"). Needs: unit tests for
-      `lib/ai-mentor.ts` simulated-mode logic (deterministic, easy to test),
-      integration tests for the tenant-isolation-critical API routes,
-      at minimum.
+- [ ] Test suite — unit tests now cover reminder windows, session state
+      rules, settings validation and rate limiting (`npm test`, run in CI).
+      Still needed: unit tests for `lib/ai-mentor.ts` simulated-mode logic,
+      and integration tests for the tenant-isolation-critical API routes
+      against a real Postgres.
 
 ## Blocked on external service keys
 
