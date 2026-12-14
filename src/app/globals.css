@@ -104,9 +104,17 @@
   --color-critical: var(--critical);
   --color-critical-soft: var(--critical-soft);
 
-  --font-display: var(--font-lora);
-  --font-body: var(--font-public-sans);
-  --font-mono: var(--font-plex-mono);
+  /* CSS font stacks, not next/font/google: fetching Google Fonts at build
+     time made `next build` depend on the network and on the URL shape
+     Google returns (kit URLs with `&` break Turbopack in Next 16.3.0).
+     The design faces come first and are used where installed; otherwise
+     the closest system faces are used. */
+  --font-display: "Lora", "Iowan Old Style", "Palatino Linotype", Palatino,
+    Georgia, Cambria, "Times New Roman", serif;
+  --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
 }
 
 * {
@@ -116,7 +124,7 @@
 body {
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--font-body), -apple-system, sans-serif;
+  font-family: var(--font-body);
   font-size: 14.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;

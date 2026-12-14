@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { SettingsForm } from "@/components/settings/SettingsForm";
+import { isAdminRole } from "@/lib/roles";
 
 export const metadata = { title: "Settings — Guidance OS" };
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export default async function SettingsPage() {
       </div>
 
       <SettingsForm
+        canEdit={isAdminRole(session!.user.role)}
         initial={{
           reminder24h: settings.reminder24h,
           reminder1h: settings.reminder1h,

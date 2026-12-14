@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { notifyStudent, hasBeenSent } from "@/lib/notifications";
-import type { NotificationType } from "@/generated/prisma/enums";
+import { currentReminderWindow } from "@/lib/reminder-windows";
 
 /**
  * Scheduler (design doc Part II §21/24). Meant to be invoked periodically
@@ -11,13 +11,10 @@ import type { NotificationType } from "@/generated/prisma/enums";
  * enabled in the tenant's Settings, and (c) haven't already been logged
  * for that student — so running it every minute vs. every 10 minutes only
  * changes how promptly a reminder goes out, never whether it double-sends.
+ * Only the narrowest window that is currently open is sent (see
+ * currentReminderWindow): a session booked 30 minutes ahead gets just the
+ * 5-minute reminder later, not the 24h + 1h + 5-min reminders at once.
  */
-
-const REMINDER_WINDOWS: { type: NotificationType; before: number; settingKey: "reminder24h" | "reminder1h" | "reminder5min" }[] = [
-  { type: "reminder_24h", before: 24 * 60 * 60 * 1000, settingKey: "reminder24h" },
-  { type: "reminder_1h", before: 60 * 60 * 1000, settingKey: "reminder1h" },
-  { type: "reminder_5min", before: 5 * 60 * 1000, settingKey: "reminder5min" },
-];
 
 export async function processDueReminders() {
   const now = new Date();
@@ -34,36 +31,33 @@ export async function processDueReminders() {
   const settingsByTenant = new Map<string, Awaited<ReturnType<typeof db.tenantSettings.findUnique>>>();
 
   for (const session of sessions) {
-    for (const window of REMINDER_WINDOWS) {
-      const dueFrom = new Date(session.scheduledStart.getTime() - window.before);
-      const isDue = now >= dueFrom && now < session.scheduledStart;
-      if (!isDue) continue;
+    const window = currentReminderWindow(session.scheduledStart, now);
+    if (!window) continue;
 
-      summary.checked++;
+    summary.checked++;
 
-      if (!settingsByTenant.has(session.tenantId)) {
-        settingsByTenant.set(
-          session.tenantId,
-          await db.tenantSettings.upsert({
-            where: { tenantId: session.tenantId },
-            update: {},
-            create: { tenantId: session.tenantId },
-          })
-        );
-      }
-      const settings = settingsByTenant.get(session.tenantId)!;
-      if (!settings[window.settingKey]) {
-        summary.skippedByToggle++;
-        continue;
-      }
+    if (!settingsByTenant.has(session.tenantId)) {
+      settingsByTenant.set(
+        session.tenantId,
+        await db.tenantSettings.upsert({
+          where: { tenantId: session.tenantId },
+          update: {},
+          create: { tenantId: session.tenantId },
+        })
+      );
+    }
+    const settings = settingsByTenant.get(session.tenantId)!;
+    if (!settings[window.settingKey]) {
+      summary.skippedByToggle++;
+      continue;
+    }
 
-      for (const link of session.students) {
-        const already = await hasBeenSent(session.id, link.studentId, window.type);
-        if (already) continue;
+    for (const link of session.students) {
+      const already = await hasBeenSent(session.id, link.studentId, window.type);
+      if (already) continue;
 
-        await notifyStudent(window.type, session, link.student);
-        summary.sent++;
-      }
+      await notifyStudent(window.type, session, link.student);
+      summary.sent++;
     }
   }
 

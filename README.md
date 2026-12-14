@@ -41,6 +41,36 @@ rooms, Deepgram/ElevenLabs for voice, Resend/Twilio for notifications) runs
 in a deterministic simulated mode with zero keys, so the app is fully
 exercisable out of the box — see `.env.example` for what each one unlocks.
 
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server on port 3000 |
+| `npm run build` / `npm start` | Production build / serve it |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Generate Next.js route types, then `tsc --noEmit` |
+| `npm test` | Unit tests (Node's built-in test runner via `tsx`, files in `tests/`) |
+
+`npm install` runs `prisma generate` automatically (`postinstall`), because
+the Prisma client is generated into `src/generated/prisma`, which is not
+committed. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck,
+tests and build on every push and pull request.
+
+## Security notes
+
+- Page routes are protected by `src/proxy.ts`; **API routes are not** — every
+  route handler must call `auth()` (or `requireJoinAccess` for student
+  endpoints) itself.
+- Students have no accounts. The paid AI/voice endpoints
+  (`/api/sessions/[id]/chat`, `/api/voice/speak`, `/api/voice/transcribe`)
+  only answer callers who send the meeting code from their join link in the
+  `x-room-id` header (or signed-in staff), are rate limited per instance
+  (see `src/lib/rate-limit.ts`; use a shared store such as Redis for
+  multi-instance deployments), and cap request sizes.
+- `/api/cron/reminders` refuses to run in production unless `CRON_SECRET`
+  is set.
+- Organization settings can only be changed by institution/platform admins.
+
 ## Tech stack
 
 Next.js 16 (App Router, TypeScript) · PostgreSQL + Prisma 7 · NextAuth v5

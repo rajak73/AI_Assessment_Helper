@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { authConfig } from "@/auth.config";
+import { normalizeEmail } from "@/lib/email";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -17,8 +18,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const password = credentials?.password as string | undefined;
         if (!email || !password) return null;
 
+        // Emails are stored lower-cased at signup; match how the user typed it.
         const user = await db.user.findUnique({
-          where: { email },
+          where: { email: normalizeEmail(email) },
           include: { tenant: true },
         });
         if (!user) return null;
