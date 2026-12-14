@@ -1,17 +1,38 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { answerStudentQuestion, isLiveAiConfigured } from "@/lib/ai-mentor";
+import { requireJoinAccess } from "@/lib/join-access";
+
+const MAX_QUESTION_CHARS = 2000;
+const MAX_NAME_CHARS = 100;
 
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: sessionId } = await params;
-  const body = await req.json();
-  const { question, studentName } = body as { question?: string; studentName?: string };
 
-  if (!question?.trim()) {
+  // Each question is a paid LLM call: only invited students (join-link
+  // meeting code) or signed-in staff of this tenant, rate limited.
+  const access = await requireJoinAccess(req, {
+    sessionId,
+    bucket: "chat",
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!access.ok) return access.response;
+
+  const body = await req.json().catch(() => null);
+  const { question, studentName } = (body ?? {}) as { question?: unknown; studentName?: unknown };
+
+  if (typeof question !== "string" || !question.trim()) {
     return NextResponse.json({ error: "question is required" }, { status: 400 });
+  }
+  if (question.length > MAX_QUESTION_CHARS) {
+    return NextResponse.json(
+      { error: `Questions are limited to ${MAX_QUESTION_CHARS} characters.` },
+      { status: 413 }
+    );
   }
 
   const session = await db.session.findUnique({ where: { id: sessionId } });
@@ -32,7 +53,10 @@ export async function POST(
     await db.escalation.create({
       data: {
         sessionId,
-        studentName: studentName || "Student",
+        studentName:
+          typeof studentName === "string" && studentName.trim()
+            ? studentName.trim().slice(0, MAX_NAME_CHARS)
+            : "Student",
         question,
         reason: result.reason || "AI Mentor was not confident in an answer.",
       },

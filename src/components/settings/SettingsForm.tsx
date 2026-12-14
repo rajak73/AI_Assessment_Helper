@@ -16,10 +16,11 @@ type Settings = {
   lowTurnoutThresholdPct: number;
 };
 
-export function SettingsForm({ initial }: { initial: Settings }) {
+export function SettingsForm({ initial, canEdit = true }: { initial: Settings; canEdit?: boolean }) {
   const [settings, setSettings] = useState<Settings>(initial);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     setSettings((s) => ({ ...s, [key]: value }));
@@ -28,13 +29,21 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   async function save() {
     setSaving(true);
     setSavedAt(null);
+    setSaveError(null);
     try {
       const res = await fetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settings),
       });
-      if (res.ok) setSavedAt(Date.now());
+      if (res.ok) {
+        setSavedAt(Date.now());
+      } else {
+        const data = await res.json().catch(() => null);
+        setSaveError(data?.error || "Could not save settings. Try again.");
+      }
+    } catch {
+      setSaveError("Could not save settings. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -158,13 +167,19 @@ export function SettingsForm({ initial }: { initial: Settings }) {
       <div className="flex items-center gap-3">
         <button
           onClick={save}
-          disabled={saving}
+          disabled={saving || !canEdit}
           className="rounded-lg bg-accent px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-accent-ink disabled:opacity-50"
         >
           {saving ? "Saving…" : "Save changes"}
         </button>
         {savedAt && (
           <span className="text-[12.5px] text-good">Saved to database ✓</span>
+        )}
+        {saveError && <span className="text-[12.5px] text-critical">{saveError}</span>}
+        {!canEdit && (
+          <span className="text-[12.5px] text-ink-faint">
+            Only institution admins can change organization settings.
+          </span>
         )}
       </div>
     </div>

@@ -99,8 +99,12 @@ export default function NewSessionPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scheduledStart, durationMinutes }),
       });
-      if (res.status === 409) {
+      if (res.status === 409 || res.status === 400) {
         const data = await res.json();
+        if (!data.conflictingSession) {
+          setError(data.error || "Could not save the schedule. Try again.");
+          return;
+        }
         setError(
           `Schedule conflict: you already have "${data.conflictingSession?.title}" at ${new Intl.DateTimeFormat(
             "en-IN",
