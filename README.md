@@ -1,5 +1,13 @@
 # Guidance OS
 
+[![CI](https://github.com/rajak73/AI_Assessment_Helper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rajak73/AI_Assessment_Helper/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-database-4169E1?logo=postgresql&logoColor=white)
+![AI](https://img.shields.io/badge/AI-Claude_API-D97757?logo=anthropic&logoColor=white)
+![Realtime](https://img.shields.io/badge/Realtime-LiveKit-FF6352?logo=webrtc&logoColor=white)
+
 **AI-Powered Assignment Guidance Meeting Platform** — mentors describe an
 assignment and a job description once; the platform schedules the session,
 invites students, and an AI Mentor runs the live guidance session, answers
