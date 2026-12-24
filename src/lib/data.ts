@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { mentorStats } from "@/lib/mentor-stats";
 
 export async function getNotificationSummary(sessionId: string) {
   const logs = await db.notificationLog.findMany({ where: { sessionId } });
@@ -125,40 +126,19 @@ export async function getOrgMentors(tenantId: string) {
     orderBy: { createdAt: "asc" },
   });
 
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  // Two queries for the whole organization, not two per mentor.
+  const createdBy = { createdById: { in: mentors.map((m) => m.id) } };
+  const [sessions, attendance] = await Promise.all([
+    db.session.findMany({ where: createdBy, select: { createdById: true, scheduledStart: true } }),
+    db.sessionStudent.findMany({
+      where: { session: createdBy },
+      select: { participationScore: true, session: { select: { createdById: true } } },
+    }),
+  ]);
 
-  const results = [];
-  for (const m of mentors) {
-    // All-time sessions (for "active" and attendance/score aggregation)...
-    const sessions = await db.session.findMany({ where: { createdById: m.id } });
-    // ...but the dashboard column is explicitly "Sessions (30d)", so count
-    // only recent ones for that figure — previously this counted all-time
-    // sessions under a "30d" label, which misrepresented mentor activity.
-    const sessions30d = sessions.filter((s) => s.scheduledStart >= thirtyDaysAgo).length;
-
-    const sessionIds = sessions.map((s) => s.id);
-    const rows = await db.sessionStudent.findMany({
-      where: { sessionId: { in: sessionIds } },
-    });
-    const scored = rows.filter((r) => r.participationScore !== null);
-    const avgAttendance =
-      rows.length > 0 ? Math.round((scored.length / rows.length) * 100) : null;
-    const avgScore =
-      scored.length > 0
-        ? Math.round(
-            scored.reduce((sum, r) => sum + (r.participationScore ?? 0), 0) /
-              scored.length
-          )
-        : null;
-
-    results.push({
-      name: m.name,
-      track: m.track ?? "",
-      sessions30d,
-      avgAttendance,
-      avgCsat: avgScore !== null ? Math.round((avgScore / 20) * 10) / 10 : null,
-      active: sessions.length > 0,
-    });
-  }
-  return results;
+  return mentorStats(
+    mentors,
+    sessions,
+    attendance.map((a) => ({ createdById: a.session.createdById, score: a.participationScore }))
+  );
 }
