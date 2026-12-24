@@ -10,6 +10,8 @@
 [![CodeQL](https://github.com/rajak73/AI_Assessment_Helper/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/rajak73/AI_Assessment_Helper/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/rajak73/AI_Assessment_Helper/badge)](https://securityscorecards.dev/viewer/?uri=github.com/rajak73/AI_Assessment_Helper)
 
+📐 **Architecture:** see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams, the data model and key design decisions.
+
 **AI-Powered Assignment Guidance Meeting Platform** — mentors describe an
 assignment and a job description once; the platform schedules the session,
 invites students, and an AI Mentor runs the live guidance session, answers
