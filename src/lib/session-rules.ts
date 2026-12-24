@@ -14,6 +14,19 @@ export const RESCHEDULABLE_STATUSES: readonly SessionStatus[] = ["draft", "pendi
 /** Statuses in which students may talk to the AI Mentor through a join link. */
 export const STUDENT_ACTIVE_STATUSES: readonly SessionStatus[] = ["scheduled", "waiting", "live"];
 
+/**
+ * A student may join a session's room only with the meeting code from their
+ * invite link, and only while the session is open to students.
+ */
+export function canStudentJoin(
+  session: { meetingRoomId: string; status: SessionStatus; deletedAt?: Date | null },
+  meetingCode: string | null | undefined
+): boolean {
+  if (!meetingCode || session.deletedAt) return false;
+  if (meetingCode.trim() !== session.meetingRoomId) return false;
+  return STUDENT_ACTIVE_STATUSES.includes(session.status);
+}
+
 export const MAX_DURATION_MINUTES = 8 * 60;
 
 export function canApprove(status: SessionStatus): boolean {

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { auth } from "@/auth";
 import { getStudentReportForCompletedSession } from "@/lib/data";
 import { generateSkillFeedback } from "@/lib/ai-mentor";
 import { computePlacementReadiness } from "@/lib/placement-readiness";
@@ -14,8 +16,10 @@ export default async function StudentReportPage({
 }: {
   searchParams: Promise<{ email?: string }>;
 }) {
+  const authSession = await auth();
+  if (!authSession) redirect("/login");
   const { email } = await searchParams;
-  const data = await getStudentReportForCompletedSession(email || DEMO_STUDENT_EMAIL);
+  const data = await getStudentReportForCompletedSession(email || DEMO_STUDENT_EMAIL, authSession.user.tenantId);
 
   if (!data) {
     return (
