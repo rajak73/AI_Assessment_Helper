@@ -8,6 +8,8 @@
 ![AI](https://img.shields.io/badge/AI-Claude_API-D97757?logo=anthropic&logoColor=white)
 ![Realtime](https://img.shields.io/badge/Realtime-LiveKit-FF6352?logo=webrtc&logoColor=white)
 
+📐 **Architecture:** see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams, the data model and key design decisions.
+
 **AI-Powered Assignment Guidance Meeting Platform** — mentors describe an
 assignment and a job description once; the platform schedules the session,
 invites students, and an AI Mentor runs the live guidance session, answers
