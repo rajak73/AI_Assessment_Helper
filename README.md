@@ -7,6 +7,8 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-database-4169E1?logo=postgresql&logoColor=white)
 ![AI](https://img.shields.io/badge/AI-Claude_API-D97757?logo=anthropic&logoColor=white)
 ![Realtime](https://img.shields.io/badge/Realtime-LiveKit-FF6352?logo=webrtc&logoColor=white)
+[![CodeQL](https://github.com/rajak73/AI_Assessment_Helper/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/rajak73/AI_Assessment_Helper/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/rajak73/AI_Assessment_Helper/badge)](https://securityscorecards.dev/viewer/?uri=github.com/rajak73/AI_Assessment_Helper)
 
 **AI-Powered Assignment Guidance Meeting Platform** — mentors describe an
 assignment and a job description once; the platform schedules the session,
