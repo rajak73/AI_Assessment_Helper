@@ -75,11 +75,11 @@ export async function getCompletedSessionReport(tenantId: string) {
 // one completed session, a student's report page could silently resolve to
 // a *different* session they were never invited to, and 404 as "no report
 // available" even though their real report existed).
-export async function getStudentReportForCompletedSession(studentEmail: string) {
+export async function getStudentReportForCompletedSession(studentEmail: string, tenantId: string) {
   const row = await db.sessionStudent.findFirst({
     where: {
-      student: { email: studentEmail },
-      session: { status: "completed" },
+      student: { email: studentEmail, tenantId },
+      session: { status: "completed", tenantId },
     },
     include: { student: true, session: true },
     orderBy: { session: { scheduledStart: "desc" } },
