@@ -30,7 +30,7 @@ export function MentorSidebar() {
     session?.user.role === "platform_admin";
 
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col gap-7 border-r border-border bg-paper-raised p-5">
+    <aside className="flex w-[232px] shrink-0 flex-col gap-7 border-r border-border bg-paper-raised p-5 print:hidden">
       <div className="flex items-center gap-2.5 px-1.5">
         <div className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-lg bg-accent font-display text-base text-white">
           G

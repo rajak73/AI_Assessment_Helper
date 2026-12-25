@@ -1,4 +1,5 @@
-import { Button } from "@/components/ui/Button";
+import { buttonClass } from "@/components/ui/Button";
+import { PrintButton } from "@/components/ui/PrintButton";
 import { Pill } from "@/components/ui/Pill";
 import { getCompletedSessionReport, getNotificationSummary } from "@/lib/data";
 import { ratingMeta, engagementMeta } from "@/lib/format";
@@ -51,13 +52,14 @@ export default async function SessionReportPage() {
             Completed{" "}
             {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(
               session.actualStart ?? session.scheduledStart
-            )}{" "}
-            · from Postgres
+            )}
           </div>
         </div>
-        <div className="flex gap-2.5">
-          <Button variant="ghost">Export CSV</Button>
-          <Button variant="primary">Export PDF</Button>
+        <div className="flex gap-2.5 print:hidden">
+          <a href={`/api/sessions/${session.id}/report.csv`} download className={buttonClass("ghost")}>
+            Export CSV
+          </a>
+          <PrintButton>Print or save as PDF</PrintButton>
         </div>
       </div>
 
