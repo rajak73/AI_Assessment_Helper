@@ -8,5 +8,5 @@ export function proxy(...args: Parameters<typeof auth>) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/sessions/:path*", "/admin/:path*", "/settings/:path*"],
+  matcher: ["/dashboard/:path*", "/sessions/:path*", "/admin/:path*", "/settings/:path*", "/students/:path*"],
 };

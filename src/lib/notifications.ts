@@ -70,7 +70,7 @@ function messageFor(type: NotificationType, session: SessionInfo, student: Stude
     dateStyle: "medium",
     timeStyle: "short",
   }).format(session.scheduledStart);
-  const joinUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/join?room=${session.meetingRoomId}`;
+  const joinUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/join?room=${session.meetingRoomId}&s=${student.id}`;
 
   const copy: Record<NotificationType, { subject: string; body: string }> = {
     invite: {
