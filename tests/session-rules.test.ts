@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canApprove, canReschedule, parseSchedule, MAX_DURATION_MINUTES } from "../src/lib/session-rules";
+import { canApprove, canReschedule, canStudentJoin, parseSchedule, MAX_DURATION_MINUTES } from "../src/lib/session-rules";
 
 test("only draft and pending_approval sessions can be approved", () => {
   assert.equal(canApprove("draft"), true);
@@ -35,4 +35,17 @@ test("parseSchedule rejects bad input", () => {
   assert.equal(parseSchedule("2026-12-15T10:00:00Z", 12.5).ok, false);
   assert.equal(parseSchedule("2026-12-15T10:00:00Z", "60").ok, false);
   assert.equal(parseSchedule("2026-12-15T10:00:00Z", MAX_DURATION_MINUTES + 1).ok, false);
+});
+
+test("students join a room only with its meeting code while it is open", () => {
+  const session = { meetingRoomId: "room-abc", status: "live" as const, deletedAt: null };
+  assert.equal(canStudentJoin(session, "room-abc"), true);
+  assert.equal(canStudentJoin(session, " room-abc "), true);
+  assert.equal(canStudentJoin(session, "room-xyz"), false);
+  assert.equal(canStudentJoin(session, null), false);
+  assert.equal(canStudentJoin(session, ""), false);
+  assert.equal(canStudentJoin({ ...session, deletedAt: new Date() }, "room-abc"), false);
+  for (const status of ["draft", "pending_approval", "completed", "failed"] as const) {
+    assert.equal(canStudentJoin({ ...session, status }, "room-abc"), false, status);
+  }
 });
