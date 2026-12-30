@@ -1,5 +1,4 @@
 import { getOrgMentors, getOrgStats } from "@/lib/data";
-import { Button } from "@/components/ui/Button";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 
@@ -59,7 +58,6 @@ export default async function AdminConsolePage() {
               {orgMentors.length} mentors · {activeMentors} active this period · region: {tenant.region}
             </div>
           </div>
-          <Button variant="primary">+ Invite mentor</Button>
         </div>
 
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">

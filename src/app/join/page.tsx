@@ -2,8 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-
-const TOTAL_WAIT = 7 * 60; // 7 minute cap
+import { formatCountdown, lobbyProgress, secondsUntil } from "@/lib/countdown";
 
 type ChatMessage = {
   who: string;
@@ -22,16 +21,27 @@ type ResolvedSession = {
   id: string;
   title: string;
   jobDescriptionTitle: string;
+  scheduledStart: string;
+  durationMinutes: number;
+  invitedCount: number;
+  joinedCount: number;
+  /** Set when the link is a student's personal invite link. */
+  student: { id: string; name: string } | null;
 };
 
+const timeOf = (d: Date | string | number) =>
+  new Intl.DateTimeFormat("en-IN", { timeStyle: "short" }).format(new Date(d));
+
 function JoinPageContent() {
-  const room = useSearchParams().get("room");
+  const searchParams = useSearchParams();
+  const room = searchParams.get("room");
+  const studentId = searchParams.get("s");
 
   const [phase, setPhase] = useState<"lobby" | "session">("lobby");
-  const [secondsLeft, setSecondsLeft] = useState(134);
+  const [now, setNow] = useState(() => Date.now());
+  const [typedName, setTypedName] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>(seedMessages);
   const [draft, setDraft] = useState("");
-  const [activeTab, setActiveTab] = useState<"chat" | "captions" | "participants">("chat");
   const [session, setSession] = useState<ResolvedSession | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>({
@@ -57,7 +67,9 @@ function JoinPageContent() {
     // organization on the platform. A missing room is handled in render
     // (missingRoom below), not here, to avoid a synchronous setState.
     if (!room) return;
-    fetch(`/api/mentor/session-by-room?room=${encodeURIComponent(room)}`)
+    const query = new URLSearchParams({ room });
+    if (studentId) query.set("s", studentId);
+    fetch(`/api/mentor/session-by-room?${query}`)
       .then(async (r) => (r.ok ? r.json() : Promise.reject(await r.json())))
       .then((data) => setSession(data))
       .catch(() => setLinkError("This meeting link isn't valid or the session no longer exists."));
@@ -65,7 +77,7 @@ function JoinPageContent() {
     fetch("/api/voice/status")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => data && setVoiceStatus(data));
-  }, [room]);
+  }, [room, studentId]);
 
   async function speak(text: string) {
     if (!voiceStatus.tts) return;
@@ -127,15 +139,27 @@ function JoinPageContent() {
   }
 
   useEffect(() => {
-    if (phase !== "lobby" || secondsLeft <= 0) return;
-    const t = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
+    if (phase !== "lobby") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [phase, secondsLeft]);
+  }, [phase]);
 
-  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-  const ss = String(secondsLeft % 60).padStart(2, "0");
-  const progress = 1 - secondsLeft / TOTAL_WAIT;
+  const secondsLeft = session ? secondsUntil(session.scheduledStart, now) : 0;
   const circumference = 2 * Math.PI * 56;
+  const studentName = session?.student?.name ?? typedName.trim();
+
+  async function join() {
+    if (!session || !studentName) return;
+    if (session.student) {
+      // Attendance is best effort: the chat works even if this call fails.
+      await fetch(`/api/sessions/${session.id}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-room-id": room ?? "" },
+        body: JSON.stringify({ student: session.student.id }),
+      }).catch(() => {});
+    }
+    setPhase("session");
+  }
 
   async function send() {
     const question = draft.trim();
@@ -149,7 +173,7 @@ function JoinPageContent() {
       const res = await fetch(`/api/sessions/${sessionId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-room-id": room ?? "" },
-        body: JSON.stringify({ question, studentName: "You" }),
+        body: JSON.stringify({ question, student: session?.student?.id, studentName }),
       });
       const data = await res.json();
       if (!res.ok || typeof data.answer !== "string") {
@@ -229,58 +253,61 @@ function JoinPageContent() {
                 strokeWidth="8"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
-                strokeDashoffset={circumference * (1 - progress)}
+                strokeDashoffset={circumference * (1 - lobbyProgress(secondsLeft))}
                 style={{ transition: "stroke-dashoffset 1s linear" }}
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <div className="tabnum font-mono text-[22px] font-semibold">
-                {mm}:{ss}
+                {formatCountdown(secondsLeft)}
               </div>
               <div className="text-[10px] text-ink-faint">until start</div>
             </div>
           </div>
 
-          <div className="mb-1 text-[13px] font-semibold">
+          <div className="mb-[22px] text-[13px] font-semibold">
             {secondsLeft > 0
-              ? "Waiting for more students to join"
-              : "Starting now…"}
-          </div>
-          <div className="mx-auto mb-[22px] max-w-[340px] text-xs leading-relaxed text-ink-faint">
-            We wait up to 7 minutes so more of your classmates can join before
-            starting — if attendance is strong early, we may start sooner.
+              ? `Starts at ${timeOf(session.scheduledStart)}`
+              : "The session has started"}
           </div>
 
           <div className="mb-[26px] flex justify-center gap-[22px]">
             <div>
-              <b className="block font-mono text-[18px]">38</b>
+              <b className="block font-mono text-[18px]">{session.joinedCount}</b>
               <span className="text-[11px] text-ink-faint">joined</span>
             </div>
             <div>
-              <b className="block font-mono text-[18px]">60</b>
+              <b className="block font-mono text-[18px]">{session.invitedCount}</b>
               <span className="text-[11px] text-ink-faint">invited</span>
             </div>
             <div>
-              <b className="block font-mono text-[18px]">7 min</b>
-              <span className="text-[11px] text-ink-faint">max wait</span>
+              <b className="block font-mono text-[18px]">{session.durationMinutes} min</b>
+              <span className="text-[11px] text-ink-faint">length</span>
             </div>
           </div>
 
-          <div className="mb-5 flex flex-col gap-2 rounded-[10px] border border-border-soft bg-paper p-3.5 text-left text-xs">
-            <div className="flex items-center gap-2 text-ink-soft">
-              <span className="font-bold text-good">✓</span> Microphone ready
+          {session.student ? (
+            <div className="mb-4 text-[12.5px] text-ink-soft">
+              Joining as <b className="text-ink">{session.student.name}</b>
             </div>
-            <div className="flex items-center gap-2 text-ink-soft">
-              <span className="font-bold text-good">✓</span> Camera ready (optional)
-            </div>
-            <div className="flex items-center gap-2 text-ink-soft">
-              <span className="font-bold text-good">✓</span> Connection stable
-            </div>
-          </div>
+          ) : (
+            <label className="mb-4 block text-left text-xs font-semibold text-ink-soft">
+              Your name
+              <input
+                value={typedName}
+                onChange={(e) => setTypedName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && join()}
+                maxLength={100}
+                placeholder="So your mentor knows who is asking"
+                className="mt-1.5 w-full rounded-lg border border-border bg-paper px-3 py-2 text-[13px] font-normal outline-none focus:border-accent"
+              />
+            </label>
+          )}
 
           <button
-            onClick={() => setPhase("session")}
-            className="w-full rounded-lg bg-accent py-2.5 text-[13.5px] font-semibold text-white hover:bg-accent-ink"
+            onClick={join}
+            disabled={!studentName}
+            className="w-full rounded-lg bg-accent py-2.5 text-[13.5px] font-semibold text-white hover:bg-accent-ink disabled:opacity-50"
           >
             Join now
           </button>
@@ -304,7 +331,8 @@ function JoinPageContent() {
               </span>
             </div>
             <div className="tabnum font-mono text-xs text-[#cfd3d1]">
-              18:24 elapsed · ends by 3:00 PM
+              ends by{" "}
+              {timeOf(new Date(session.scheduledStart).getTime() + session.durationMinutes * 60_000)}
             </div>
           </div>
 
@@ -314,7 +342,7 @@ function JoinPageContent() {
                 <span className="font-display text-[40px] text-[#cfe9e5]">AI</span>
               </div>
               <div className="mt-4 font-display text-[17px] text-[#f1f3f2]">
-                AI Mentor — speaking
+                {speaking ? "AI Mentor — speaking" : "AI Mentor"}
               </div>
               <div className="mt-1 text-[11px] text-[#b7bdba]">
                 {session.jobDescriptionTitle || "Assignment guidance"} · {session.title}
@@ -322,42 +350,11 @@ function JoinPageContent() {
             </div>
           </div>
 
-          <div className="mt-3.5 rounded-[10px] bg-white/[0.06] px-4 py-3 text-[13px] leading-relaxed text-[#eef1f0]">
-            <b className="text-[#7fd2c9]">AI Mentor:</b> &quot;...so when the
-            payment call fails, you want to preserve the cart state and show a
-            retry option — not reset the form.&quot;
-          </div>
-
-          <div className="mt-3.5 flex gap-2">
-            {[
-              { i: "RS", n: "Rohit" },
-              { i: "AI", n: "Ananya" },
-              { i: "KV", n: "Karan" },
-              { i: "+44", n: "others" },
-            ].map((s) => (
-              <div
-                key={s.n}
-                className="flex flex-1 items-center gap-2 rounded-lg bg-white/5 px-2.5 py-2"
-              >
-                <div className="grid h-[22px] w-[22px] place-items-center rounded-full bg-white/10 text-[9.5px] text-[#eef1f0]">
-                  {s.i}
-                </div>
-                <span className="text-[11px] text-[#d5d8d6]">{s.n}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4 flex justify-center gap-2.5">
-            {["🎤", "📹", "👋"].map((ic) => (
-              <button
-                key={ic}
-                className="grid h-10 w-10 place-items-center rounded-full bg-white/[0.08] text-[15px] text-[#eef1f0]"
-              >
-                {ic}
-              </button>
-            ))}
+          <div className="mt-4 flex justify-center">
             <button
               onClick={() => setPhase("lobby")}
+              aria-label="Leave session"
+              title="Leave session"
               className="grid h-10 w-10 place-items-center rounded-full bg-critical text-[15px] text-white"
             >
               ⏹
@@ -366,127 +363,92 @@ function JoinPageContent() {
         </div>
 
         <div className="flex flex-col bg-paper-raised">
-          <div className="flex border-b border-border">
-            {(["chat", "captions", "participants"] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`flex-1 border-b-2 px-3 py-3 text-center text-[12.5px] font-semibold capitalize ${
-                  activeTab === tab
-                    ? "border-accent text-accent-ink"
-                    : "border-transparent text-ink-faint"
-                }`}
-              >
-                {tab === "participants" ? "Participants (47)" : tab}
-              </button>
-            ))}
+          <div className="border-b border-border px-4 py-3 text-[12.5px] font-semibold text-accent-ink">
+            Chat
           </div>
 
-          {activeTab === "chat" && (
-            <>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-soft px-4 py-2 text-[10px] text-ink-faint">
-                <PipelineDot label="Brain" ok={voiceStatus.llm} />
-                <PipelineDot label="Mic (STT)" ok={voiceStatus.stt} />
-                <PipelineDot label="Voice (TTS)" ok={voiceStatus.tts} />
-                <PipelineDot label="Room" ok={voiceStatus.liveKit} />
-                {speaking && <span className="text-accent-ink">🔊 speaking…</span>}
-              </div>
-              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-                {messages.map((m, i) => (
-                  <div
-                    key={i}
-                    className={`text-[12.5px] ${m.who === "You" ? "self-end text-right" : ""}`}
-                  >
-                    <b
-                      className={`mb-0.5 block text-[11.5px] ${
-                        m.mentor
-                          ? "text-accent-ink"
-                          : m.who === "You"
-                            ? "text-ink-faint"
-                            : ""
-                      }`}
-                    >
-                      {m.who}
-                    </b>
-                    <span
-                      className={`inline-block rounded-[10px] border px-2.5 py-2 ${
-                        m.who === "You"
-                          ? "border-accent-soft bg-accent-soft"
-                          : m.escalated
-                            ? "border-live/40 bg-live-soft"
-                            : "border-border-soft bg-paper"
-                      }`}
-                    >
-                      {m.text}
-                    </span>
-                    {m.escalated && (
-                      <div className="mt-1 text-[10.5px] text-live">
-                        flagged for your mentor to follow up
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {thinking && (
-                  <div className="text-[12.5px] text-ink-faint">
-                    <b className="mb-0.5 block text-[11.5px] text-accent-ink">AI Mentor</b>
-                    <span className="inline-block rounded-[10px] border border-border-soft bg-paper px-2.5 py-2">
-                      thinking…
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-2 border-t border-border p-3.5">
-                {voiceStatus.stt && (
-                  <button
-                    onClick={recording ? stopRecording : startRecording}
-                    disabled={transcribing}
-                    title={recording ? "Stop recording" : "Ask by voice"}
-                    className={`shrink-0 rounded-lg border px-3 py-2 text-[13px] disabled:opacity-50 ${
-                      recording
-                        ? "border-critical bg-critical-soft text-critical animate-pulse"
-                        : "border-border text-ink-soft"
-                    }`}
-                  >
-                    {transcribing ? "…" : recording ? "⏺" : "🎤"}
-                  </button>
-                )}
-                <input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && send()}
-                  placeholder={recording ? "Listening…" : "Ask a question…"}
-                  disabled={!sessionId || thinking}
-                  className="flex-1 rounded-lg border border-border bg-paper px-3 py-2 text-[12.5px] outline-none focus:border-accent disabled:opacity-50"
-                />
-                <button
-                  onClick={send}
-                  disabled={!sessionId || thinking}
-                  className="rounded-lg border border-accent bg-accent-soft px-3 py-2 text-[13px] text-accent-ink disabled:opacity-50"
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-soft px-4 py-2 text-[10px] text-ink-faint">
+            <PipelineDot label="Brain" ok={voiceStatus.llm} />
+            <PipelineDot label="Mic (STT)" ok={voiceStatus.stt} />
+            <PipelineDot label="Voice (TTS)" ok={voiceStatus.tts} />
+            <PipelineDot label="Room" ok={voiceStatus.liveKit} />
+            {speaking && <span className="text-accent-ink">🔊 speaking…</span>}
+          </div>
+          <div aria-live="polite" className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+            {messages.map((m, i) => (
+              <div
+                key={i}
+                className={`text-[12.5px] ${m.who === "You" ? "self-end text-right" : ""}`}
+              >
+                <b
+                  className={`mb-0.5 block text-[11.5px] ${
+                    m.mentor
+                      ? "text-accent-ink"
+                      : m.who === "You"
+                        ? "text-ink-faint"
+                        : ""
+                  }`}
                 >
-                  ✋
-                </button>
+                  {m.who}
+                </b>
+                <span
+                  className={`inline-block rounded-[10px] border px-2.5 py-2 ${
+                    m.who === "You"
+                      ? "border-accent-soft bg-accent-soft"
+                      : m.escalated
+                        ? "border-live/40 bg-live-soft"
+                        : "border-border-soft bg-paper"
+                  }`}
+                >
+                  {m.text}
+                </span>
+                {m.escalated && (
+                  <div className="mt-1 text-[10.5px] text-live">
+                    flagged for your mentor to follow up
+                  </div>
+                )}
               </div>
-            </>
-          )}
-
-          {activeTab === "captions" && (
-            <div className="flex-1 p-4 text-[12.5px] leading-relaxed text-ink-soft">
-              &quot;...so when the payment call fails, you want to preserve the
-              cart state and show a retry option — not reset the form. This
-              connects directly to the error-handling criterion in your
-              evaluation rubric...&quot;
-            </div>
-          )}
-
-          {activeTab === "participants" && (
-            <div className="flex-1 space-y-2.5 p-4 text-[13px] text-ink-soft">
-              <div>Rohit Sharma</div>
-              <div>Ananya Iyer</div>
-              <div>Karan Verma</div>
-              <div>Sneha Desai</div>
-              <div className="text-ink-faint">+43 more</div>
-            </div>
-          )}
+            ))}
+            {thinking && (
+              <div className="text-[12.5px] text-ink-faint">
+                <b className="mb-0.5 block text-[11.5px] text-accent-ink">AI Mentor</b>
+                <span className="inline-block rounded-[10px] border border-border-soft bg-paper px-2.5 py-2">
+                  thinking…
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="flex gap-2 border-t border-border p-3.5">
+            {voiceStatus.stt && (
+              <button
+                onClick={recording ? stopRecording : startRecording}
+                disabled={transcribing}
+                title={recording ? "Stop recording" : "Ask by voice"}
+                className={`shrink-0 rounded-lg border px-3 py-2 text-[13px] disabled:opacity-50 ${
+                  recording
+                    ? "border-critical bg-critical-soft text-critical animate-pulse"
+                    : "border-border text-ink-soft"
+                }`}
+              >
+                {transcribing ? "…" : recording ? "⏺" : "🎤"}
+              </button>
+            )}
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && send()}
+              placeholder={recording ? "Listening…" : "Ask a question…"}
+              disabled={!sessionId || thinking}
+              className="flex-1 rounded-lg border border-border bg-paper px-3 py-2 text-[12.5px] outline-none focus:border-accent disabled:opacity-50"
+            />
+            <button
+              onClick={send}
+              disabled={!sessionId || thinking}
+              className="rounded-lg border border-accent bg-accent-soft px-3 py-2 text-[13px] text-accent-ink disabled:opacity-50"
+            >
+              ✋
+            </button>
+          </div>
         </div>
       </div>
     </div>

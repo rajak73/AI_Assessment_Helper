@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { auth } from "@/auth";
 import { getStudentReportForCompletedSession } from "@/lib/data";
 import { generateSkillFeedback, generateLearningRoadmap } from "@/lib/ai-mentor";
 
@@ -12,10 +14,12 @@ export default async function LearningRoadmapPage({
 }: {
   searchParams: Promise<{ email?: string }>;
 }) {
+  const authSession = await auth();
+  if (!authSession) redirect("/login");
   const { email } = await searchParams;
   const studentEmail = email || DEMO_STUDENT_EMAIL;
 
-  const data = await getStudentReportForCompletedSession(studentEmail);
+  const data = await getStudentReportForCompletedSession(studentEmail, authSession.user.tenantId);
   if (!data) {
     return (
       <div className="grid min-h-screen place-items-center text-[13.5px] text-ink-faint">
