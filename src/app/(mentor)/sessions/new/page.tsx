@@ -216,9 +216,6 @@ export default function NewSessionPage() {
           </div>
           <div className="font-display text-[25px]">{title || "Untitled session"}</div>
         </div>
-        <div className="flex gap-2.5">
-          <Button variant="ghost">Save draft</Button>
-        </div>
       </div>
 
       {error && (

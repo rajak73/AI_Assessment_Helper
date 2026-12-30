@@ -67,6 +67,18 @@ export async function requireJoinAccess(
   return access;
 }
 
+/**
+ * The roster row behind a personal join link (`/join?room=…&s=<studentId>`),
+ * or null when the link has no student or the student isn't on this session.
+ */
+export async function findSeat(sessionId: string, studentId: unknown) {
+  if (typeof studentId !== "string" || !studentId) return null;
+  return db.sessionStudent.findUnique({
+    where: { sessionId_studentId: { sessionId, studentId } },
+    include: { student: true },
+  });
+}
+
 function deny(status: number, error: string): Access {
   return { ok: false, response: NextResponse.json({ error }, { status }) };
 }
