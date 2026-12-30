@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
+import { buttonClass } from "@/components/ui/Button";
 import { StatTile } from "@/components/ui/StatTile";
 import { Pill } from "@/components/ui/Pill";
 import { getSessionsForDashboard, getLiveSessionEscalations } from "@/lib/data";
@@ -40,18 +40,12 @@ export default async function DashboardPage() {
           </div>
           <div className="mt-1 text-[13.5px] text-ink-soft">
             {sessions.length} sessions on the calendar
-            {live ? ", 1 live right now" : ""} · live data from Postgres
+            {live ? ", 1 live right now" : ""}
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
-          <div className="w-[210px] rounded-lg border border-border bg-paper-raised px-3 py-2 text-[13px] text-ink-faint">
-            Search sessions…
-          </div>
-          <Button variant="ghost">Upload roster</Button>
-          <Link href="/sessions/new">
-            <Button variant="primary">+ New session</Button>
-          </Link>
-        </div>
+        <Link href="/sessions/new" className={buttonClass("primary")}>
+          + New session
+        </Link>
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-3.5 md:grid-cols-4">
@@ -97,8 +91,8 @@ export default async function DashboardPage() {
               </div>
             </div>
           </div>
-          <Link href="/sessions/live">
-            <Button variant="ghost">Monitor session</Button>
+          <Link href="/sessions/live" className={buttonClass("ghost")}>
+            Monitor session
           </Link>
         </div>
       )}

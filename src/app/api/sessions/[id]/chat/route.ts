@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { answerStudentQuestion, isLiveAiConfigured } from "@/lib/ai-mentor";
-import { requireJoinAccess } from "@/lib/join-access";
+import { findSeat, requireJoinAccess } from "@/lib/join-access";
 
 const MAX_QUESTION_CHARS = 2000;
 const MAX_NAME_CHARS = 100;
@@ -23,7 +23,11 @@ export async function POST(
   if (!access.ok) return access.response;
 
   const body = await req.json().catch(() => null);
-  const { question, studentName } = (body ?? {}) as { question?: unknown; studentName?: unknown };
+  const { question, student, studentName } = (body ?? {}) as {
+    question?: unknown;
+    student?: unknown;
+    studentName?: unknown;
+  };
 
   if (typeof question !== "string" || !question.trim()) {
     return NextResponse.json({ error: "question is required" }, { status: 400 });
@@ -40,6 +44,21 @@ export async function POST(
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
 
+  // Students on the roster are named from their record, not from what the
+  // page sends; anyone else gives the name they typed in the lobby.
+  const seat = await findSeat(sessionId, student);
+  const name =
+    seat?.student.name ??
+    (typeof studentName === "string" && studentName.trim()
+      ? studentName.trim().slice(0, MAX_NAME_CHARS)
+      : "Student");
+  if (seat) {
+    await db.sessionStudent.update({
+      where: { id: seat.id },
+      data: { questionsAsked: { increment: 1 } },
+    });
+  }
+
   const result = await answerStudentQuestion(
     {
       title: session.title,
@@ -53,10 +72,7 @@ export async function POST(
     await db.escalation.create({
       data: {
         sessionId,
-        studentName:
-          typeof studentName === "string" && studentName.trim()
-            ? studentName.trim().slice(0, MAX_NAME_CHARS)
-            : "Student",
+        studentName: name,
         question,
         reason: result.reason || "AI Mentor was not confident in an answer.",
       },
