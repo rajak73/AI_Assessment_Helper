@@ -11,6 +11,9 @@ export const APPROVABLE_STATUSES: readonly SessionStatus[] = ["draft", "pending_
 /** Sessions that haven't started yet can still be moved on the calendar. */
 export const RESCHEDULABLE_STATUSES: readonly SessionStatus[] = ["draft", "pending_approval", "scheduled"];
 
+/** A session that has started can be ended early by its mentor. */
+export const ENDABLE_STATUSES: readonly SessionStatus[] = ["waiting", "live"];
+
 /** Statuses in which students may talk to the AI Mentor through a join link. */
 export const STUDENT_ACTIVE_STATUSES: readonly SessionStatus[] = ["scheduled", "waiting", "live"];
 
@@ -35,6 +38,10 @@ export function canApprove(status: SessionStatus): boolean {
 
 export function canReschedule(status: SessionStatus): boolean {
   return RESCHEDULABLE_STATUSES.includes(status);
+}
+
+export function canEnd(status: SessionStatus): boolean {
+  return ENDABLE_STATUSES.includes(status);
 }
 
 /**

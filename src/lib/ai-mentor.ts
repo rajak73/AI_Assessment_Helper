@@ -66,15 +66,26 @@ export async function answerStudentQuestion(
   session: SessionContext,
   question: string
 ): Promise<MentorAnswer> {
-  if (client) return answerWithClaude(session, question);
-  return answerSimulated(session, question);
+  if (!client) return answerSimulated(session, question);
+
+  const text = await ask(`${GROUNDING_RULES}\n\n${sessionText(session)}`, question, 300);
+  // An empty reply means the model declined; the mentor should see it either way.
+  if (!text || text.startsWith("ESCALATE:")) {
+    const reason = text.replace("ESCALATE:", "").trim();
+    return {
+      answer: reason || "I'll flag this for your mentor to follow up on.",
+      escalate: true,
+      reason,
+    };
+  }
+  return { answer: text, escalate: false };
 }
 
 export async function generateSessionOutline(
   session: SessionContext
 ): Promise<SessionOutline> {
-  if (client) return outlineWithClaude(session);
-  return outlineSimulated(session);
+  const fallback = () => outlineSimulated(session);
+  return client ? askJson(OUTLINE_PROMPT, sessionText(session), 700, fallback) : fallback();
 }
 
 /**
@@ -86,8 +97,14 @@ export async function generateSkillFeedback(
   session: SessionContext,
   student: { name: string; participationScore: number | null; aiRemarks: string }
 ): Promise<SkillFeedback> {
-  if (client) return skillFeedbackWithClaude(session, student);
-  return skillFeedbackSimulated(session, student);
+  const fallback = () => skillFeedbackSimulated(session, student);
+  if (!client) return fallback();
+  return askJson(
+    SKILL_FEEDBACK_PROMPT,
+    `Job Description: ${session.jobDescription}\nAssignment: ${session.description}\nStudent: ${student.name}\nParticipation score: ${student.participationScore ?? "n/a"}\nMentor/AI notes from the session: ${student.aiRemarks}`,
+    600,
+    fallback
+  );
 }
 
 /**
@@ -102,8 +119,14 @@ export async function evaluateStudentParticipation(
   session: SessionContext,
   signals: EngagementSignals
 ): Promise<StudentEvaluation> {
-  if (client) return evaluationWithClaude(session, signals);
-  return evaluationSimulated(signals);
+  const fallback = () => evaluationSimulated(signals);
+  if (!client) return fallback();
+  return askJson(
+    EVALUATION_PROMPT,
+    `Assignment: ${session.title}\nStudent: ${signals.name}\nSession length: ${signals.durationMinutes} minutes\nQuestions asked: ${signals.questionsAsked}\nSpeaking time: ${signals.speakingSeconds} seconds`,
+    400,
+    fallback
+  );
 }
 
 /**
@@ -117,13 +140,49 @@ export async function generateLearningRoadmap(
   student: { name: string },
   skillFeedback: SkillFeedback
 ): Promise<LearningRoadmap> {
-  if (client) return roadmapWithClaude(session, student, skillFeedback);
-  return roadmapSimulated(student, skillFeedback);
+  const fallback = () => roadmapSimulated(student, skillFeedback);
+  if (!client) return fallback();
+  return askJson(
+    ROADMAP_PROMPT,
+    `Job Description: ${session.jobDescription}\nStudent: ${student.name}\nSkill gap results (skill: score out of 100): ${skillFeedback.skillGap.map((s) => `${s.skill}: ${s.pct}`).join(", ")}\nExisting suggestions: ${skillFeedback.suggestions.join(" | ")}`,
+    800,
+    fallback
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Real Claude API path
 // ---------------------------------------------------------------------------
+
+const MODEL = "claude-sonnet-5-5";
+
+/** One Claude call, returning the reply's text ("" when the model declines). */
+async function ask(system: string, user: string, maxTokens: number): Promise<string> {
+  const msg = await client!.messages.create({
+    model: MODEL,
+    max_tokens: maxTokens,
+    system,
+    messages: [{ role: "user", content: user }],
+  });
+  if (msg.stop_reason === "refusal") return "";
+  return msg.content
+    .flatMap((b) => (b.type === "text" ? [b.text] : []))
+    .join("\n")
+    .trim();
+}
+
+/** Same, for prompts that must answer with JSON; anything unparseable falls back. */
+async function askJson<T>(system: string, user: string, maxTokens: number, fallback: () => T): Promise<T> {
+  const text = await ask(system, user, maxTokens);
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return fallback();
+  }
+}
+
+const sessionText = (s: SessionContext) =>
+  `Assignment: ${s.title}\nAssignment Description: ${s.description}\nJob Description: ${s.jobDescription}`;
 
 const GROUNDING_RULES = `You are the AI Mentor for a live assignment guidance session. You ONLY know
 what is in the Assignment Description and Job Description below — do not
@@ -134,160 +193,31 @@ sentence telling the student you'll flag it for their mentor, and briefly
 note why. Otherwise answer directly and helpfully in 2-4 sentences, in a
 warm, encouraging tone, as if speaking out loud in a live session.`;
 
-async function answerWithClaude(
-  session: SessionContext,
-  question: string
-): Promise<MentorAnswer> {
-  const msg = await client!.messages.create({
-    model: "claude-sonnet-5",
-    max_tokens: 300,
-    system: `${GROUNDING_RULES}\n\nAssignment: ${session.title}\nAssignment Description: ${session.description}\nJob Description: ${session.jobDescription}`,
-    messages: [{ role: "user", content: question }],
-  });
+const JSON_ONLY = "Respond with ONLY valid JSON, no prose, no markdown fences: ";
 
-  const text = msg.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("\n")
-    .trim();
+const OUTLINE_PROMPT =
+  "You generate a session outline for an AI Mentor about to run a live assignment briefing. " +
+  JSON_ONLY +
+  `{"opening": string, "keyPoints": string[3-6], "faqs": [{"question": string, "answer": string}, ...2-3 items]}. ` +
+  "The opening is a first-person spoken greeting the AI Mentor will say out loud. Ground everything in the assignment/JD text given.";
 
-  if (text.startsWith("ESCALATE:")) {
-    const reason = text.replace("ESCALATE:", "").trim();
-    return {
-      answer: reason || "I'll flag this for your mentor to follow up on.",
-      escalate: true,
-      reason,
-    };
-  }
+const SKILL_FEEDBACK_PROMPT =
+  "You are a Skill Gap Analyzer for an assignment guidance platform. " +
+  JSON_ONLY +
+  `{"skillGap": [{"skill": string, "pct": 0-100}, ...3-5 items], "suggestions": string[2-4]}. ` +
+  "Derive skill names from the Job Description. Base percentages and suggestions on the student's session performance notes below — be specific and encouraging, not generic.";
 
-  return { answer: text, escalate: false };
-}
+const EVALUATION_PROMPT =
+  "You are a Student Evaluator for an assignment guidance session. " +
+  JSON_ONLY +
+  `{"participationScore": 0-100, "communication": "strong"|"adequate"|"weak", "engagement": "high"|"moderate"|"low", "aiRemarks": string}. ` +
+  "Base the evaluation strictly on the engagement signals given — questions asked and speaking time relative to session length. Write aiRemarks as one or two specific, encouraging sentences a mentor could paste into a report.";
 
-async function outlineWithClaude(session: SessionContext): Promise<SessionOutline> {
-  const msg = await client!.messages.create({
-    model: "claude-sonnet-5",
-    max_tokens: 700,
-    system:
-      "You generate a session outline for an AI Mentor about to run a live assignment briefing. Respond with ONLY valid JSON matching this shape, no prose, no markdown fences: " +
-      `{"opening": string, "keyPoints": string[3-6], "faqs": [{"question": string, "answer": string}, ...2-3 items]}. ` +
-      "The opening is a first-person spoken greeting the AI Mentor will say out loud. Ground everything in the assignment/JD text given.",
-    messages: [
-      {
-        role: "user",
-        content: `Assignment: ${session.title}\nAssignment Description: ${session.description}\nJob Description: ${session.jobDescription}`,
-      },
-    ],
-  });
-
-  const text = msg.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("\n")
-    .trim();
-
-  try {
-    return JSON.parse(text) as SessionOutline;
-  } catch {
-    return outlineSimulated(session);
-  }
-}
-
-async function skillFeedbackWithClaude(
-  session: SessionContext,
-  student: { name: string; participationScore: number | null; aiRemarks: string }
-): Promise<SkillFeedback> {
-  const msg = await client!.messages.create({
-    model: "claude-sonnet-5",
-    max_tokens: 600,
-    system:
-      "You are a Skill Gap Analyzer for an assignment guidance platform. Respond with ONLY valid JSON, no prose, no markdown fences: " +
-      `{"skillGap": [{"skill": string, "pct": 0-100}, ...3-5 items], "suggestions": string[2-4]}. ` +
-      "Derive skill names from the Job Description. Base percentages and suggestions on the student's session performance notes below — be specific and encouraging, not generic.",
-    messages: [
-      {
-        role: "user",
-        content: `Job Description: ${session.jobDescription}\nAssignment: ${session.description}\nStudent: ${student.name}\nParticipation score: ${student.participationScore ?? "n/a"}\nMentor/AI notes from the session: ${student.aiRemarks}`,
-      },
-    ],
-  });
-
-  const text = msg.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("\n")
-    .trim();
-
-  try {
-    return JSON.parse(text) as SkillFeedback;
-  } catch {
-    return skillFeedbackSimulated(session, student);
-  }
-}
-
-async function evaluationWithClaude(
-  session: SessionContext,
-  signals: EngagementSignals
-): Promise<StudentEvaluation> {
-  const msg = await client!.messages.create({
-    model: "claude-sonnet-5",
-    max_tokens: 400,
-    system:
-      "You are a Student Evaluator for an assignment guidance session. Respond with ONLY valid JSON, no prose, no markdown fences: " +
-      `{"participationScore": 0-100, "communication": "strong"|"adequate"|"weak", "engagement": "high"|"moderate"|"low", "aiRemarks": string}. ` +
-      "Base the evaluation strictly on the engagement signals given — questions asked and speaking time relative to session length. Write aiRemarks as one or two specific, encouraging sentences a mentor could paste into a report.",
-    messages: [
-      {
-        role: "user",
-        content: `Assignment: ${session.title}\nStudent: ${signals.name}\nSession length: ${signals.durationMinutes} minutes\nQuestions asked: ${signals.questionsAsked}\nSpeaking time: ${signals.speakingSeconds} seconds`,
-      },
-    ],
-  });
-
-  const text = msg.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("\n")
-    .trim();
-
-  try {
-    return JSON.parse(text) as StudentEvaluation;
-  } catch {
-    return evaluationSimulated(signals);
-  }
-}
-
-async function roadmapWithClaude(
-  session: SessionContext,
-  student: { name: string },
-  skillFeedback: SkillFeedback
-): Promise<LearningRoadmap> {
-  const msg = await client!.messages.create({
-    model: "claude-sonnet-5",
-    max_tokens: 800,
-    system:
-      "You are a Learning Roadmap Generator for an assignment guidance platform. Respond with ONLY valid JSON, no prose, no markdown fences: " +
-      `{"summary": string, "milestones": [{"title": string, "durationDays": number, "focus": string, "resources": string[2-3], "practiceTasks": string[1-3]}, ...3-5 items]}. ` +
-      "Order milestones by the student's weakest skills first. Keep resources generic-but-real (doc types, practice patterns) since you don't have live links. Be specific to the actual skill names given, not generic advice.",
-    messages: [
-      {
-        role: "user",
-        content: `Job Description: ${session.jobDescription}\nStudent: ${student.name}\nSkill gap results (skill: score out of 100): ${skillFeedback.skillGap.map((s) => `${s.skill}: ${s.pct}`).join(", ")}\nExisting suggestions: ${skillFeedback.suggestions.join(" | ")}`,
-      },
-    ],
-  });
-
-  const text = msg.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("\n")
-    .trim();
-
-  try {
-    return JSON.parse(text) as LearningRoadmap;
-  } catch {
-    return roadmapSimulated(student, skillFeedback);
-  }
-}
+const ROADMAP_PROMPT =
+  "You are a Learning Roadmap Generator for an assignment guidance platform. " +
+  JSON_ONLY +
+  `{"summary": string, "milestones": [{"title": string, "durationDays": number, "focus": string, "resources": string[2-3], "practiceTasks": string[1-3]}, ...3-5 items]}. ` +
+  "Order milestones by the student's weakest skills first. Keep resources generic-but-real (doc types, practice patterns) since you don't have live links. Be specific to the actual skill names given, not generic advice.";
 
 // ---------------------------------------------------------------------------
 // Simulated fallback (no ANTHROPIC_API_KEY set) — deterministic, but still
