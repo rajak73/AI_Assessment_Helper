@@ -113,7 +113,7 @@ export default function LiveSessionPage() {
             <PipelineDot label="LLM" ok={pipeline.llm} />
             <PipelineDot label="STT" ok={pipeline.stt} />
             <PipelineDot label="TTS" ok={pipeline.tts} />
-            <PipelineDot label="A/V room" ok={pipeline.liveKit} />
+            <PipelineDot label="LiveKit keys (no A/V room yet)" ok={pipeline.liveKit} />
           </div>
           {live && (
             <div className="tabnum mt-0.5 font-mono text-[12.5px] text-ink-soft">

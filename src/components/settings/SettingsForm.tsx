@@ -54,24 +54,25 @@ export function SettingsForm({ initial, canEdit = true }: { initial: Settings; c
       <div className="mb-4 rounded-2xl border border-border bg-paper-raised p-6">
         <div className="font-display text-base">Reminder notifications</div>
         <div className="mb-4 mt-0.5 text-xs text-ink-faint">
-          Sent to students automatically before each session.
+          Sent to students automatically before each session: by email, and
+          by SMS to students with a phone number.
         </div>
 
         <ToggleRow
           label="24 hours before"
-          sub="Email + WhatsApp"
+          sub="Email + SMS"
           checked={settings.reminder24h}
           onChange={(v) => set("reminder24h", v)}
         />
         <ToggleRow
           label="1 hour before"
-          sub="Email + WhatsApp"
+          sub="Email + SMS"
           checked={settings.reminder1h}
           onChange={(v) => set("reminder1h", v)}
         />
         <ToggleRow
           label="5 minutes before"
-          sub="WhatsApp only"
+          sub="Email + SMS"
           checked={settings.reminder5min}
           onChange={(v) => set("reminder5min", v)}
         />
