@@ -101,7 +101,9 @@ Dashed edges are optional: each is used only when its keys are set.
   `GET /api/voice/status` to decide which voice controls to show.
 - `src/lib/livekit.ts` only issues room access tokens
   (`POST /api/sessions/[id]/room-token`). No page in `src/` calls that route
-  yet, and `PROJECT_STATUS.md` lists the LiveKit connection as not done.
+  and the app has no LiveKit client dependency, so there are no audio/video
+  rooms; sessions are chat only. The Live Session Monitor shows whether the
+  LiveKit keys are set; that is not a connection.
 
 ## Request flow: a student asks the AI Mentor a question
 
@@ -218,6 +220,9 @@ Notes:
 - `NotificationLog` is unique per `(sessionId, studentId, type, channel)`,
   which the reminder scheduler relies on to avoid double sends.
 - `User.role` is a string: `mentor`, `institution_admin` or `platform_admin`.
+  Only `/signup` creates users (the first `institution_admin` of a new
+  organization); other users, including any `platform_admin`, are set in the
+  database (README, "Accounts and roles").
 
 ## Multi-tenancy and security
 
@@ -238,12 +243,14 @@ Notes:
   the tenant, its default `TenantSettings` and a first `institution_admin`
   user in one transaction (`src/app/api/signup/route.ts`).
 - **Route guard.** `src/proxy.ts` runs the edge-safe auth config on
-  `/dashboard`, `/sessions`, `/admin` and `/settings`. Signed-out users are
+  `/dashboard`, `/sessions`, `/admin`, `/settings` and `/students`. Signed-out users are
   sent to `/login`; `/admin` redirects non-admin roles to `/dashboard`
   (`src/auth.config.ts`).
 - **Roles.** `isAdminRole` (`src/lib/roles.ts`) gates changing tenant
-  settings (`PUT /api/settings`) and approving another mentor's session
-  (`POST /api/sessions/[id]/approve`, which also allows the session's owner).
+  settings (`PUT /api/settings`) and approving or ending another mentor's
+  session (`POST /api/sessions/[id]/approve` and `/end`, which also allow the
+  session's owner). `platform_admin` gets the same access as
+  `institution_admin`, inside its own tenant only.
 - **Student access to paid endpoints.** `requireJoinAccess`
   (`src/lib/join-access.ts`) guards chat, text-to-speech and speech-to-text.
   It accepts either a valid `x-room-id` meeting code for an active session or
@@ -260,10 +267,14 @@ Notes:
   AI/voice and scheduled jobs are kept in their own modules
   (`src/lib/ai-mentor.ts`, `src/lib/voice.ts`, `src/app/api/cron/`) so they
   can be moved out later. (`DECISIONS.md`)
-- **Real API plus a simulated fallback.** The app has to run with zero paid
-  keys and still use the real service once a key is added. Each client is
-  created only when its env var is set (`src/lib/ai-mentor.ts`,
-  `src/lib/notifications.ts`, `src/lib/livekit.ts`). (`DECISIONS.md`)
+- **Real API plus a simulated fallback where one makes sense.** The app has
+  to run with zero paid keys and still use the real service once a key is
+  added. Claude, Resend and Twilio clients are created only when their env
+  vars are set, with a simulated path otherwise (`src/lib/ai-mentor.ts`,
+  `src/lib/notifications.ts`). Deepgram, ElevenLabs and LiveKit have no
+  simulated path: their routes answer 503 or `configured: false`, and the
+  join page shows only the voice controls whose keys are set.
+  (`DECISIONS.md`)
 - **App-layer tenant isolation instead of RLS or schema-per-tenant.** RLS
   would need a session variable on every pooled connection; per-route checks
   were judged enough at this scale and were audited by hand.
@@ -274,8 +285,8 @@ Notes:
   and `src/auth.ts` adds the Prisma-backed provider. (`DECISIONS.md`)
 - **LiveKit instead of Google Meet or Zoom.** Putting an AI agent into Meet
   needs unofficial browser automation; LiveKit is built for agents in a room.
-  Token issuance exists in `src/lib/livekit.ts`; no LiveKit project is
-  connected yet. (`DECISIONS.md`)
+  Only token issuance exists (`src/lib/livekit.ts`); no page uses it, so
+  there are no rooms yet. (`DECISIONS.md`)
 - **Time-driven, idempotent background work.** One cron call runs reminders,
   then the lifecycle (`src/app/api/cron/reminders/route.ts`). Reminders send
   only the narrowest open window and skip anything already in
@@ -288,16 +299,13 @@ Notes:
 ## Testing and CI
 
 - **Unit tests** (`npm test`, Node's built-in runner through `tsx`, files in
-  `tests/`) cover pure functions only:
-  - `tests/reminder-windows.test.ts`: which reminder window (24h, 1h,
-    5 min, none) applies at a given time.
-  - `tests/session-rules.test.ts`: which statuses can be approved or
-    rescheduled, and `parseSchedule` input validation.
-  - `tests/validation.test.ts`: email normalization, admin roles, settings
-    validation and the rate limiter.
+  `tests/`) cover pure functions, for example reminder windows, session
+  state rules, settings validation, the rate limiter, CSV export and the
+  admin mentor stats. `tests/ui-copy.test.ts` also renders a few screens to
+  check what they say about reminders, LiveKit and the app itself.
 - There are no tests for API routes, tenant isolation or database access.
-  The "No test suite yet" entry in `DECISIONS.md` predates these unit tests
-  and names route-level tenant-isolation tests as the top priority.
+  The testing entry in `DECISIONS.md` names route-level tenant-isolation
+  tests as the top priority.
 - **CI** (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull
   requests, on Ubuntu with Node 22: `npm ci` (which runs `prisma generate`),
   `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. It uses

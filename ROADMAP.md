@@ -5,16 +5,22 @@ feeds from, and `PROJECT_STATUS.md` for what's already real today.
 
 ## Phase A — Close the original spec's remaining gaps (no external keys)
 
-- Learning Roadmap Generator (button already in the UI, not wired)
-- Placement Readiness scoring
+- Placement Readiness at the org level (the per-student score is built)
 - Real-time code review during a session
-- Deployment documentation
+- Adding users (mentors, admins) to an organization from the app
+
+Done since this plan was written: the Learning Roadmap Generator
+(`/students/roadmap`), per-student Placement Readiness, and the deployment
+guide (`DEPLOYMENT.md`).
 
 ## Phase B — Go live on real-time infrastructure
 
-- Connect a real LiveKit project → real video/audio rooms
-- Live attendance capture (join/leave time, speaking duration) from actual
-  room events, replacing the currently-schema-only fields
+- Build audio/video rooms on LiveKit: a LiveKit client in `/join` and the
+  Live Session Monitor, using the existing token route, then connect a
+  LiveKit project (only token issuance exists today)
+- Leave time and speaking duration from actual room events (join time is
+  already recorded when a student joins from the lobby; nothing writes the
+  other two columns yet)
 - Session recording
 - Transcript generation + AI-generated session summaries from the real
   transcript (currently the "key topics" on a report are derived from the
@@ -22,8 +28,8 @@ feeds from, and `PROJECT_STATUS.md` for what's already real today.
 
 ## Phase C — Enterprise hardening
 
-- Automated test suite (see `DECISIONS.md` "No test suite yet" — this is
-  overdue, not a nice-to-have, once the team is more than one person)
+- API-route and database integration tests, starting with tenant
+  isolation (unit tests already run in CI; see `DECISIONS.md`)
 - Postgres Row-Level Security as defense-in-depth under the existing
   app-layer tenant checks
 - SSO (SAML/OIDC) for enterprise tenants
