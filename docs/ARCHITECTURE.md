@@ -140,12 +140,20 @@ sequenceDiagram
     opt escalate is true
         R->>DB: create Escalation (status open)
     end
-    R-->>B: answer, escalated, live
+    R-->>B: answer, escalated, escalationId, live
 ```
 
 The mentor's live page polls `GET /api/mentor/escalations` and answers with
 `POST /api/escalations/[id]/reply`; both require a signed-in user of the same
 tenant.
+
+The student sees the reply in the join page chat. Only the chat response
+that created an escalation carries its id. While the student has questions
+waiting for a reply, the join page sends the meeting code and those ids to
+`POST /api/sessions/[id]/escalations/replies` every 15 seconds. The route
+returns only escalations of that session whose ids were sent
+(`src/lib/escalation-replies.ts`), and still answers after the session has
+ended so a last reply is not lost.
 
 ## Data model
 
@@ -212,6 +220,9 @@ Notes:
 
 - `Session.status` is the enum `draft`, `pending_approval`, `scheduled`,
   `waiting`, `live`, `completed`, `failed`.
+- `Session.tone` is the enum `casual` or `formal` (default `casual`). The
+  wizard saves it when the session is approved, and the AI Mentor's Q&A
+  prompt uses it when the Claude API is configured.
 - `Student` is unique per `(tenantId, email)`; `User.email` is unique
   across all tenants.
 - `SessionStudent` is unique per `(sessionId, studentId)` and holds the

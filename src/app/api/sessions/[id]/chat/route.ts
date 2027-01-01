@@ -64,24 +64,31 @@ export async function POST(
       title: session.title,
       description: session.description,
       jobDescription: session.jobDescription,
+      tone: session.tone,
     },
     question
   );
 
+  // The escalation id goes back only to the student who asked: the join page
+  // uses it to fetch the mentor's reply (see escalations/replies/route.ts).
+  let escalationId: string | null = null;
   if (result.escalate) {
-    await db.escalation.create({
+    const escalation = await db.escalation.create({
       data: {
         sessionId,
         studentName: name,
         question,
         reason: result.reason || "AI Mentor was not confident in an answer.",
       },
+      select: { id: true },
     });
+    escalationId = escalation.id;
   }
 
   return NextResponse.json({
     answer: result.answer,
     escalated: result.escalate,
+    escalationId,
     live: isLiveAiConfigured(),
   });
 }

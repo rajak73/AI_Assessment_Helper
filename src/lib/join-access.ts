@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { STUDENT_ACTIVE_STATUSES } from "@/lib/session-rules";
+import type { SessionStatus } from "@/generated/prisma/enums";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 /**
@@ -12,6 +13,8 @@ import { clientKey, rateLimit } from "@/lib/rate-limit";
  * Signed-in mentors/admins may call these endpoints too.
  *
  * Every caller is also rate limited per (room or user) + client address.
+ * `statuses` sets the session statuses in which a meeting code is accepted
+ * (default: the statuses in which students may ask questions).
  */
 export const ROOM_HEADER = "x-room-id";
 
@@ -21,7 +24,13 @@ type Access =
 
 export async function requireJoinAccess(
   req: Request,
-  opts: { sessionId?: string; bucket: string; limit: number; windowMs: number }
+  opts: {
+    sessionId?: string;
+    bucket: string;
+    limit: number;
+    windowMs: number;
+    statuses?: readonly SessionStatus[];
+  }
 ): Promise<Access> {
   const room = req.headers.get(ROOM_HEADER)?.trim();
 
@@ -33,7 +42,7 @@ export async function requireJoinAccess(
     if (!session || session.deletedAt || (opts.sessionId && session.id !== opts.sessionId)) {
       return deny(403, "This meeting link isn't valid for this session.");
     }
-    if (!STUDENT_ACTIVE_STATUSES.includes(session.status)) {
+    if (!(opts.statuses ?? STUDENT_ACTIVE_STATUSES).includes(session.status)) {
       return deny(409, "This session isn't open for questions right now.");
     }
     access = { ok: true, sessionId: session.id, tenantId: session.tenantId };

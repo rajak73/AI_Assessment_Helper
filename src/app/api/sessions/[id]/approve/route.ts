@@ -3,9 +3,10 @@ import { db } from "@/lib/db";
 import { auth } from "@/auth";
 import { isAdminRole } from "@/lib/roles";
 import { canApprove } from "@/lib/session-rules";
+import { isMentorTone } from "@/lib/mentor-tone";
 
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const authSession = await auth();
@@ -14,6 +15,14 @@ export async function POST(
   }
 
   const { id } = await params;
+
+  // The wizard sends the AI Mentor tone picked on the preview step; it is
+  // saved with the approval. Without a body the stored tone is kept.
+  const body = await req.json().catch(() => null);
+  const { tone } = (body ?? {}) as { tone?: unknown };
+  if (tone !== undefined && !isMentorTone(tone)) {
+    return NextResponse.json({ error: "tone must be casual or formal" }, { status: 400 });
+  }
 
   const targetSession = await db.session.findUnique({ where: { id } });
   if (!targetSession || targetSession.tenantId !== authSession.user.tenantId) {
@@ -28,7 +37,7 @@ export async function POST(
 
   // Approving again is a no-op rather than an error (double-click safe).
   if (targetSession.status === "scheduled" && targetSession.toneApproved) {
-    return NextResponse.json({ id: targetSession.id, status: targetSession.status });
+    return NextResponse.json({ id: targetSession.id, status: targetSession.status, tone: targetSession.tone });
   }
 
   // Never move a live, completed or failed session back to "scheduled".
@@ -42,11 +51,11 @@ export async function POST(
   // Conditional update so two concurrent requests can't race past the check.
   const result = await db.session.updateMany({
     where: { id, status: { in: ["draft", "pending_approval"] } },
-    data: { toneApproved: true, status: "scheduled" },
+    data: { toneApproved: true, status: "scheduled", ...(tone ? { tone } : {}) },
   });
   if (result.count === 0) {
     return NextResponse.json({ error: "Session status changed; reload and try again." }, { status: 409 });
   }
 
-  return NextResponse.json({ id, status: "scheduled" });
+  return NextResponse.json({ id, status: "scheduled", tone: tone ?? targetSession.tone });
 }

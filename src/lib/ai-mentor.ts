@@ -1,9 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
+import type { MentorTone } from "@/generated/prisma/enums";
+import { TONE_PROMPT } from "@/lib/mentor-tone";
 
 type SessionContext = {
   title: string;
   description: string;
   jobDescription: string;
+  /** Only the live Q&A prompt uses this; defaults to "casual". */
+  tone?: MentorTone;
 };
 
 export type MentorAnswer = {
@@ -68,7 +72,7 @@ export async function answerStudentQuestion(
 ): Promise<MentorAnswer> {
   if (!client) return answerSimulated(session, question);
 
-  const text = await ask(`${GROUNDING_RULES}\n\n${sessionText(session)}`, question, 300);
+  const text = await ask(`${groundingRules(session.tone)}\n\n${sessionText(session)}`, question, 300);
   // An empty reply means the model declined; the mentor should see it either way.
   if (!text || text.startsWith("ESCALATE:")) {
     const reason = text.replace("ESCALATE:", "").trim();
@@ -184,14 +188,14 @@ async function askJson<T>(system: string, user: string, maxTokens: number, fallb
 const sessionText = (s: SessionContext) =>
   `Assignment: ${s.title}\nAssignment Description: ${s.description}\nJob Description: ${s.jobDescription}`;
 
-const GROUNDING_RULES = `You are the AI Mentor for a live assignment guidance session. You ONLY know
+const groundingRules = (tone: MentorTone = "casual") => `You are the AI Mentor for a live assignment guidance session. You ONLY know
 what is in the Assignment Description and Job Description below — do not
 invent assignment-specific or company-specific facts beyond it. If a
 question can't be answered confidently from that material, do not guess:
 start your reply with the literal token "ESCALATE:" followed by one honest
 sentence telling the student you'll flag it for their mentor, and briefly
 note why. Otherwise answer directly and helpfully in 2-4 sentences, in a
-warm, encouraging tone, as if speaking out loud in a live session.`;
+${TONE_PROMPT[tone]} tone, as if speaking out loud in a live session.`;
 
 const JSON_ONLY = "Respond with ONLY valid JSON, no prose, no markdown fences: ";
 

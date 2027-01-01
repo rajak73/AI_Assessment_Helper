@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { buttonClass } from "@/components/ui/Button";
 import { PrintButton } from "@/components/ui/PrintButton";
 import { Pill } from "@/components/ui/Pill";
 import { getCompletedSessionReport, getNotificationSummary } from "@/lib/data";
 import { ratingMeta, engagementMeta } from "@/lib/format";
+import { TONE_LABEL } from "@/lib/mentor-tone";
 import { auth } from "@/auth";
 
 const TYPE_LABEL: Record<string, string> = {
@@ -22,9 +24,27 @@ const attendanceMeta = {
   no_show: { tone: "neutral" as const, label: "Absent" },
 };
 
-export default async function SessionReportPage() {
+export default async function SessionReportPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string | string[] }>;
+}) {
   const authSession = await auth();
-  const data = await getCompletedSessionReport(authSession!.user.tenantId);
+  const { id } = await searchParams;
+  // `?id=<sessionId>` picks one session's report; without it, the newest.
+  const sessionId = typeof id === "string" && id ? id : undefined;
+  const data = await getCompletedSessionReport(authSession!.user.tenantId, sessionId);
+
+  if (!data && sessionId) {
+    return (
+      <div className="py-16 text-center text-[13.5px] text-ink-faint">
+        No completed session in your organization matches this link.{" "}
+        <Link href="/sessions/report" className="font-semibold text-accent-ink underline">
+          Open the latest report
+        </Link>
+      </div>
+    );
+  }
 
   if (!data) {
     return (
@@ -52,7 +72,8 @@ export default async function SessionReportPage() {
             Completed{" "}
             {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(
               session.actualStart ?? session.scheduledStart
-            )}
+            )}{" "}
+            · AI Mentor tone: {TONE_LABEL[session.tone]}
           </div>
         </div>
         <div className="flex gap-2.5 print:hidden">

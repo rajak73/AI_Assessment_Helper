@@ -4,6 +4,25 @@ Chronological record of what shipped, grouped by build session. Each entry
 was verified (typecheck/lint/build + real runtime test) before being logged
 here — see `PROJECT_STATUS.md` for "verification discipline."
 
+## Per-session reports, mentor replies for students, saved AI Mentor tone
+
+- `/sessions/report?id=<sessionId>` opens the report of that completed
+  session, with the same tenant and status checks as before. Without `id`
+  the page still shows the newest completed session. The dashboard's
+  "Report →" links now open each session's own report.
+- Mentor replies to escalated questions now reach the student. The chat
+  route returns the new escalation's id to the student who asked, and
+  `/join` polls `POST /api/sessions/[id]/escalations/replies` every 15
+  seconds while it has unanswered escalations. The route needs the
+  session's meeting code and returns only escalations of that session whose
+  ids were sent (`lib/escalation-replies.ts`).
+- The wizard's tone choice is saved in `Session.tone` (migration
+  `20261231000429_add_session_tone`) when the session is approved, shown
+  on the session report, and put into the AI Mentor's Q&A prompt when the
+  Claude API is configured. The simulated mentor ignores it.
+- `dotenv` is a direct dev dependency now; it was only installed through
+  Prisma.
+
 ## Learning Roadmap, Placement Readiness, governance docs
 
 - Added `lib/placement-readiness.ts` — deterministic weighted score

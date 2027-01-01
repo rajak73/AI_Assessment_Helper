@@ -3,13 +3,22 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatCountdown, lobbyProgress, secondsUntil } from "@/lib/countdown";
+import { MAX_TRACKED_ESCALATIONS } from "@/lib/escalation-replies";
 
 type ChatMessage = {
   who: string;
   mentor: boolean;
   text: string;
   escalated?: boolean;
+  /** For a human mentor's reply: the question it answers. */
+  inReplyTo?: string;
 };
+
+/** A question the AI Mentor escalated, waiting for the human mentor's reply. */
+type PendingEscalation = { id: string; question: string };
+
+/** How often the page asks for mentor replies while it has unanswered escalations. */
+const REPLY_POLL_MS = 15_000;
 
 type VoiceStatus = { stt: boolean; tts: boolean; liveKit: boolean; llm: boolean };
 
@@ -54,6 +63,7 @@ function JoinPageContent() {
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [pendingEscalations, setPendingEscalations] = useState<PendingEscalation[]>([]);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -138,6 +148,68 @@ function JoinPageContent() {
     setRecording(false);
   }
 
+  // Mentor replies to this student's escalated questions. Only runs while the
+  // student is in the session and has questions still waiting for a reply.
+  useEffect(() => {
+    if (phase !== "session" || !sessionId || pendingEscalations.length === 0) return;
+    let stopped = false;
+
+    async function poll() {
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}/escalations/replies`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-room-id": room ?? "" },
+          body: JSON.stringify({
+            ids: pendingEscalations.slice(0, MAX_TRACKED_ESCALATIONS).map((e) => e.id),
+          }),
+        });
+        if (stopped) return;
+        if ([403, 404, 409].includes(res.status)) {
+          // The link no longer opens this session; replies can't be fetched.
+          setPendingEscalations([]);
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          replies: { id: string; resolved: boolean; reply: string | null }[];
+          sessionEnded: boolean;
+        };
+        if (stopped) return;
+
+        const answered = new Map(
+          data.replies.filter((r) => r.resolved).map((r) => [r.id, r.reply] as const)
+        );
+        const done = pendingEscalations.filter((e) => answered.has(e.id));
+        const waiting = pendingEscalations.filter((e) => !answered.has(e.id));
+        const newMessages: ChatMessage[] = done.map((e) => ({
+          who: "Your mentor",
+          mentor: true,
+          text: answered.get(e.id) || "Your mentor marked this question as resolved without a written reply.",
+          inReplyTo: e.question,
+        }));
+        if (data.sessionEnded && waiting.length > 0) {
+          newMessages.push({
+            who: "AI Mentor",
+            mentor: true,
+            text: "The session has ended, so replies to your other flagged questions won't show up here.",
+          });
+        }
+        if (newMessages.length > 0) setMessages((m) => [...m, ...newMessages]);
+        if (done.length > 0 || data.sessionEnded) {
+          setPendingEscalations(data.sessionEnded ? [] : waiting);
+        }
+      } catch {
+        // Network error: try again on the next tick.
+      }
+    }
+
+    const t = setInterval(poll, REPLY_POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [phase, sessionId, room, pendingEscalations]);
+
   useEffect(() => {
     if (phase !== "lobby") return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -191,6 +263,10 @@ function JoinPageContent() {
         ...m,
         { who: "AI Mentor", mentor: true, text: data.answer, escalated: data.escalated },
       ]);
+      if (data.escalated && typeof data.escalationId === "string") {
+        const escalationId: string = data.escalationId;
+        setPendingEscalations((list) => [...list, { id: escalationId, question }]);
+      }
       speak(data.answer);
     } catch {
       setMessages((m) => [
@@ -377,6 +453,11 @@ function JoinPageContent() {
                 key={i}
                 className={`text-[12.5px] ${m.who === "You" ? "self-end text-right" : ""}`}
               >
+                {m.inReplyTo && (
+                  <div className="mb-0.5 line-clamp-2 text-[10.5px] text-ink-faint">
+                    Reply to &ldquo;{m.inReplyTo}&rdquo;
+                  </div>
+                )}
                 <b
                   className={`mb-0.5 block text-[11.5px] ${
                     m.mentor
@@ -401,7 +482,7 @@ function JoinPageContent() {
                 </span>
                 {m.escalated && (
                   <div className="mt-1 text-[10.5px] text-live">
-                    flagged for your mentor to follow up
+                    flagged for your mentor; their reply will show up here
                   </div>
                 )}
               </div>
