@@ -18,21 +18,29 @@ app, not just written.
       a real code-execution/pairing surface yet? Candidate: a lightweight
       code-paste panel in `/join` that the AI Mentor comments on using the
       existing grounded-answer pattern.
-- [ ] Deployment documentation (original spec Deliverable #10) — write up
-      how to actually ship this: env vars, migration flow, cron setup,
-      recommended host.
-- [ ] Test suite — unit tests now cover reminder windows, session state
-      rules, settings validation and rate limiting (`npm test`, run in CI).
-      Still needed: unit tests for `lib/ai-mentor.ts` simulated-mode logic,
-      and integration tests for the tenant-isolation-critical API routes
-      against a real Postgres.
+- [ ] More tests — unit tests exist in `tests/` and run in CI
+      (`npm test`). Still needed: unit tests for `lib/ai-mentor.ts`
+      simulated-mode logic, and integration tests for the
+      tenant-isolation-critical API routes against a real Postgres.
+- [ ] Adding users to an organization — `/signup` creates only the first
+      `institution_admin`; mentors and `platform_admin` users have to be
+      inserted in the database by hand (see README "Accounts and roles").
+- [ ] Settings that are saved but not used: escalation notify, recording
+      consent/retention, data region, waiting-room times and the
+      low-turnout threshold. The Settings page saves them and the Admin
+      Console shows some of them, but nothing acts on them yet.
+- [ ] WhatsApp delivery — `sendSms` in `lib/notifications.ts` has a
+      WhatsApp branch, but its only caller passes `false`; notifications go
+      by email and SMS only.
 
-## Blocked on external service keys
+## Needs an external service or a design decision
 
-- [ ] Connect a real LiveKit project (`LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET`
-      in `.env`) — unlocks real video/audio rooms, which unlocks:
-  - [ ] Live attendance capture (join/leave time, speaking duration) —
-        currently schema-ready but nothing populates it in real time
+- [ ] Build audio/video rooms with LiveKit — only token issuance exists
+      (`POST /api/sessions/[id]/room-token`). Setting `LIVEKIT_URL`/
+      `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` is not enough on its own: no page
+      requests a token and the app has no LiveKit client yet. Rooms unlock:
+  - [ ] Leave time and speaking duration — the `SessionStudent` columns
+        exist, but nothing writes them (join time is already recorded)
   - [ ] Session recording
   - [ ] Transcript generation
 - [ ] Multi-language support — needs a translation strategy decision

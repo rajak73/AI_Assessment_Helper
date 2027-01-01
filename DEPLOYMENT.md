@@ -18,9 +18,11 @@ Postgres provider) since it needs the least configuration.
 Copy `.env.example` → `.env` (locally) or set the same keys in your host's
 environment variable settings (production). Only `DATABASE_URL`,
 `AUTH_SECRET`, and `NEXT_PUBLIC_APP_URL` are required — every third-party
-integration (AI, voice, meeting rooms, notifications) is optional and has a
-documented simulated fallback (see `PROJECT_STATUS.md`). Add real keys for
-whichever ones you want live.
+integration is optional. Without keys, Claude, email and SMS run in a
+simulated mode, the join page has no mic button and does not read answers
+aloud, and LiveKit only reports that it is not configured (there are no
+audio/video rooms with or without keys). The README's "Optional integrations" table has the details. Add real
+keys for whichever ones you want live.
 
 Generate `AUTH_SECRET`:
 ```bash
@@ -79,19 +81,21 @@ so reminders and the session lifecycle won't run until you set it.
 
 - [ ] Visit `/signup` and create your first real organization — confirms
       DB connectivity end-to-end.
-- [ ] Hit `GET /api/voice/status` — confirms which optional integrations
-      are actually live vs. simulated in this environment.
+- [ ] Hit `GET /api/voice/status` — shows which of Claude (`llm`),
+      Deepgram (`stt`), ElevenLabs (`tts`) and LiveKit (`liveKit`) have keys
+      set in this environment.
 - [ ] Confirm the cron job is actually firing (check `NotificationLog` rows
       appear over time, or watch server logs).
-- [ ] If using LiveKit/voice/notifications, send one real test invite and
+- [ ] If using voice or notifications, send one real test invite and
       confirm delivery before pointing real users at it.
 
 ## Known gaps to be aware of before a real production launch
 
 See `TASKS.md` for the live list. The most relevant for deployment
 specifically:
-- The automated tests cover pure business rules only (`npm test`);
-  API-route integration tests against a real database are still to do
-  (see `TASKS.md`).
-- No real-time meeting infrastructure connected by default (LiveKit keys
-  required) — attendance/recording/transcripts depend on this.
+- The automated tests cover pure business rules and some screen text only
+  (`npm test`); API-route integration tests against a real database are
+  still to do (see `TASKS.md`).
+- No audio/video meeting rooms: LiveKit token issuance exists, but no page
+  uses it, so LiveKit keys alone don't add rooms. Recording, transcripts,
+  leave time and speaking time depend on rooms being built.

@@ -402,9 +402,7 @@ function JoinPageContent() {
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[#e3a75c] motion-reduce:animate-none" />
                 Live
               </div>
-              <span className="text-[10px] text-[#8a908d]">
-                {voiceStatus.liveKit ? "· A/V room connected" : "· A/V room not connected (chat-only)"}
-              </span>
+              <span className="text-[10px] text-[#8a908d]">· chat only, no audio/video room</span>
             </div>
             <div className="tabnum font-mono text-xs text-[#cfd3d1]">
               ends by{" "}
@@ -447,7 +445,6 @@ function JoinPageContent() {
             <PipelineDot label="Brain" ok={voiceStatus.llm} />
             <PipelineDot label="Mic (STT)" ok={voiceStatus.stt} />
             <PipelineDot label="Voice (TTS)" ok={voiceStatus.tts} />
-            <PipelineDot label="Room" ok={voiceStatus.liveKit} />
             {speaking && <span className="text-accent-ink">🔊 speaking…</span>}
           </div>
           <div aria-live="polite" className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
