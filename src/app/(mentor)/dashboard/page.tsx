@@ -128,7 +128,7 @@ export default async function DashboardPage() {
             s.status === "live"
               ? { href: "/sessions/live", label: "Monitor →" }
               : s.status === "completed"
-                ? { href: "/sessions/report", label: "Report →" }
+                ? { href: `/sessions/report?id=${encodeURIComponent(s.id)}`, label: "Report →" }
                 : { href: "/sessions/new", label: "Continue →" };
           return (
             <div

@@ -51,9 +51,14 @@ export async function getLiveSessionEscalations(tenantId: string) {
   return { session: live, escalations };
 }
 
-export async function getCompletedSessionReport(tenantId: string) {
+/**
+ * The report for one completed session of this tenant: the one with
+ * `sessionId` when given, otherwise the newest. Returns null when there is
+ * no such completed session in the tenant.
+ */
+export async function getCompletedSessionReport(tenantId: string, sessionId?: string) {
   const session = await db.session.findFirst({
-    where: { tenantId, status: "completed" },
+    where: { tenantId, status: "completed", ...(sessionId ? { id: sessionId } : {}) },
     include: { report: true },
     orderBy: { scheduledStart: "desc" },
   });

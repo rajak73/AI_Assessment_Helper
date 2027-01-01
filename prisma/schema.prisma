@@ -36,6 +36,12 @@ enum EngagementLevel {
   low
 }
 
+// How the AI Mentor phrases its answers to students; picked in the session wizard.
+enum MentorTone {
+  casual
+  formal
+}
+
 model Tenant {
   id        String   @id @default(uuid())
   name      String
@@ -139,6 +145,7 @@ model Session {
 
   meetingRoomId     String        @unique @default(uuid())
   toneApproved      Boolean       @default(false)
+  tone              MentorTone    @default(casual)
 
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt

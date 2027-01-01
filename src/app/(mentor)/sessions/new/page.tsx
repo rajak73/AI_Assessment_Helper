@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Button } from "@/components/ui/Button";
+import { MENTOR_TONES, TONE_LABEL } from "@/lib/mentor-tone";
+import type { MentorTone } from "@/generated/prisma/enums";
 
 type Template = {
   id: string;
@@ -52,7 +54,7 @@ export default function NewSessionPage() {
   const [sessionDate, setSessionDate] = useState(tomorrowDateString());
   const [startTime, setStartTime] = useState("14:00");
   const [fileName, setFileName] = useState<string | null>(null);
-  const [tone, setTone] = useState<"casual" | "formal">("casual");
+  const [tone, setTone] = useState<MentorTone>("casual");
   const [approved, setApproved] = useState(false);
 
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -197,7 +199,12 @@ export default function NewSessionPage() {
     setApproving(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/approve`, { method: "POST" });
+      // The chosen tone is saved with the approval and used by the AI Mentor's answers.
+      const res = await fetch(`/api/sessions/${sessionId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tone }),
+      });
       if (!res.ok) throw new Error("Approve failed");
       setApproved(true);
     } catch {
@@ -536,27 +543,27 @@ export default function NewSessionPage() {
                   <div>
                     <h4 className="font-display text-[15px]">Tone</h4>
                     <div className="mt-1.5 flex gap-2">
-                      <button
-                        onClick={() => setTone("casual")}
-                        className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${
-                          tone === "casual"
-                            ? "border-accent bg-accent-soft text-accent-ink"
-                            : "border-border text-ink-soft"
-                        }`}
-                      >
-                        Encouraging &amp; casual
-                      </button>
-                      <button
-                        onClick={() => setTone("formal")}
-                        className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${
-                          tone === "formal"
-                            ? "border-accent bg-accent-soft text-accent-ink"
-                            : "border-border text-ink-soft"
-                        }`}
-                      >
-                        Formal &amp; direct
-                      </button>
+                      {MENTOR_TONES.map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => setTone(t)}
+                          disabled={approved || approving}
+                          aria-pressed={tone === t}
+                          className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold disabled:cursor-not-allowed ${
+                            tone === t
+                              ? "border-accent bg-accent-soft text-accent-ink"
+                              : "border-border text-ink-soft disabled:opacity-50"
+                          }`}
+                        >
+                          {TONE_LABEL[t]}
+                        </button>
+                      ))}
                     </div>
+                    <p className="mt-1.5 text-[11.5px] text-ink-faint">
+                      {approved ? "Saved with the approval." : "Saved when you approve."} The
+                      AI Mentor uses it for its answers to students when the Claude API is
+                      connected; the simulated mentor ignores it.
+                    </p>
                   </div>
                 </div>
               </div>
