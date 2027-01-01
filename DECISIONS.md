@@ -38,28 +38,34 @@ for the single highest-blast-radius part of the product (an AI voice agent
 that must reliably access every audio stream). LiveKit is purpose-built for
 AI-agent-in-the-room scenarios and removes that dependency entirely.
 
-**Status**: architecture and token issuance (`lib/livekit.ts`) are built;
-no LiveKit project is connected yet (needs `LIVEKIT_URL`/keys).
+**Status**: only token issuance is built (`lib/livekit.ts`,
+`POST /api/sessions/[id]/room-token`). No page requests a token and the app
+has no LiveKit client, so setting `LIVEKIT_URL`/keys does not create rooms;
+sessions are chat only.
 
 ---
 
-## Real API + simulated-fallback pattern for every external service
+## Real API + simulated-fallback pattern for external services
 
-**Decision**: every third-party integration (Claude, Deepgram, ElevenLabs,
-Resend, Twilio, LiveKit) has two code paths — a real API call, and a
-deterministic simulated version — selected automatically by whether the
-relevant env var is set. Never a random/fake placeholder; the simulated path
-uses real signals (keyword matching against the actual assignment text,
-actual questionsAsked/speakingSeconds counts) so it's honest about what it
-can and can't know without the real service.
+**Decision**: Claude, Resend and Twilio each have two code paths — a real
+API call, and a deterministic simulated version — selected automatically by
+whether the relevant env var is set. Never a random/fake placeholder; the
+simulated path uses real signals (keyword matching against the actual
+assignment text, actual questionsAsked counts) so it's honest about what it
+can and can't know without the real service. The evaluation also reads
+`speakingSeconds`, but nothing records speaking time yet, so it is 0 for
+real sessions. Deepgram, ElevenLabs and LiveKit have no simulated path:
+without keys the voice routes return 503, the join page hides the mic
+button and does not read answers aloud, and the room-token route returns
+`configured: false`.
 
 **Why**: this project has to run and be demoable with zero paid API keys,
 but also has to be real infrastructure, not a mockup, the moment keys are
 added. This pattern is the only way to satisfy both without two divergent
 codebases.
 
-**Applies to**: `lib/ai-mentor.ts`, `lib/voice.ts`, `lib/notifications.ts`,
-`lib/livekit.ts`.
+**Applies to**: `lib/ai-mentor.ts`, `lib/notifications.ts`. Not to
+`lib/voice.ts` or `lib/livekit.ts` (no simulated path, see above).
 
 ---
 
@@ -83,16 +89,19 @@ isolation, or the app-layer checks become too numerous to audit by hand.
 
 ---
 
-## No test suite yet
+## Unit tests for pure logic; no route or database tests yet
 
-**Decision**: verification so far has been manual — `tsc`, `eslint`,
-`next build`, and real curl/psql passes against the running dev server for
-every feature, not an automated test suite.
+**Decision**: pure helpers in `lib/` (reminder windows, session rules,
+settings validation, rate limiting and similar) have unit tests in `tests/`,
+run by `npm test` in CI, and `tests/ui-copy.test.ts` checks some screen
+text. Everything that touches the database or an API route is still
+verified by hand — `npm run typecheck`, `npm run lint`,
+`npm run build`, and real curl/psql passes against the running dev server.
 
-**Why this is a real gap, not a shrug**: it worked for solo, fast-moving
-build-and-verify cycles, but it doesn't scale — nothing currently stops a
-future change from silently breaking tenant isolation or the reminder
-idempotency logic. Tracked in `TASKS.md`. Priority order when addressed:
+**Why this is a real gap, not a shrug**: the manual passes worked for solo,
+fast-moving build-and-verify cycles, but they don't scale — nothing
+automated stops a future change from silently breaking tenant isolation or
+session-lifecycle idempotency. Tracked in `TASKS.md`. Priority order:
 (1) tenant-isolation API route tests — highest blast radius if broken,
 (2) `lib/ai-mentor.ts` simulated-mode logic — deterministic, cheap to test,
 (3) session-lifecycle idempotency.
